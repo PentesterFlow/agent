@@ -9,6 +9,7 @@ import { formatChildProgressDetail, formatChildProgressSummary } from '../tools/
 import { displayToolName, formatToolResult, primaryToolArg } from '../tools/toolDisplay.js';
 import type { BannerData } from './Banner.js';
 import type { AskRequest } from './askBridge.js';
+import type { CockpitModel } from './cockpit.js';
 import type { PermissionRequest } from './permBridge.js';
 import {
   buildToolResultView,
@@ -57,7 +58,8 @@ export type UiPhase =
   | 'answering'
   | 'waiting-approval'
   | 'waiting-user'
-  | 'skills';
+  | 'skills'
+  | 'cockpit';
 
 export type TranscriptFilter = 'all' | 'compact' | 'findings' | 'errors' | 'current';
 
@@ -77,6 +79,10 @@ export interface AppState {
    *  reads live registry state on every render, so we don't keep any
    *  snapshot in this slot — a boolean is enough. */
   pendingSkills: boolean;
+  /** When set, the /cockpit situational board is mounted. Holds a snapshot of
+   *  the board taken when it was opened (unlike the skills picker, which reads
+   *  live registry state every render). */
+  pendingCockpit: CockpitModel | null;
   yolo: boolean;
   phase: UiPhase;
   transcriptFilter: TranscriptFilter;
@@ -108,6 +114,7 @@ export function initialState(banner: string, bannerData: BannerData): AppState {
     pendingPerm: null,
     pendingAsk: null,
     pendingSkills: false,
+    pendingCockpit: null,
     yolo: false,
     phase: 'idle',
     transcriptFilter: 'all',
@@ -131,6 +138,7 @@ export type Action =
   | { type: 'set-perm'; req: PermissionRequest | null }
   | { type: 'set-ask'; req: AskRequest | null }
   | { type: 'set-skills-picker'; open: boolean }
+  | { type: 'set-cockpit'; model: CockpitModel | null }
   | { type: 'cycle-transcript-filter' }
   | { type: 'expand-tool-output' }
   /** In-place expand/collapse for collapsible rows (click ↳ progress). */
@@ -202,6 +210,12 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case 'set-skills-picker':
       return { ...state, pendingSkills: action.open, phase: action.open ? 'skills' : 'idle' };
+    case 'set-cockpit':
+      return {
+        ...state,
+        pendingCockpit: action.model,
+        phase: action.model ? 'cockpit' : 'idle',
+      };
     case 'cycle-transcript-filter':
       return { ...state, transcriptFilter: nextTranscriptFilter(state.transcriptFilter) };
     case 'expand-tool-output': {

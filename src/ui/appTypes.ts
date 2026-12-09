@@ -7,6 +7,7 @@ import type { SessionDebugLog } from '../logger/sessionDebug.js';
 import type { NoticePayload } from '../tools/delegate.js';
 import type { BannerData } from './Banner.js';
 import type { AskRequest } from './askBridge.js';
+import type { CockpitModel } from './cockpit.js';
 import type { PermissionRequest } from './permBridge.js';
 
 /** Mutate the live config + agent client + persist to disk. CLI wires this. */
@@ -50,6 +51,10 @@ export interface AppProps {
     format: 'markdown' | 'sarif',
   ) => Promise<{ path: string; count: number }>;
   listJobs?: () => string;
+  /** Snapshot the current engagement board for the /cockpit overlay. Built by
+   *  the CLI from the findings/coverage/target/scope stores (async because the
+   *  findings/coverage reads touch disk). */
+  cockpitData?: () => Promise<CockpitModel>;
   resumeSummary?: string;
   /** OpenTUI: CLI destroys the renderer when the app requests exit. */
   onExit?: () => void;

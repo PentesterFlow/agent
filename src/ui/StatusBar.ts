@@ -80,6 +80,8 @@ export function phaseLabel(phase: UiPhase): string {
       return 'Waiting for you';
     case 'skills':
       return 'Skills';
+    case 'cockpit':
+      return 'Cockpit';
     case 'idle':
       return 'Ready';
   }

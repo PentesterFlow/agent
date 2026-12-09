@@ -1128,6 +1128,27 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
     },
     startBurpBridge,
     generateFindingsReport,
+    cockpitData: async () => {
+      const [findings, coverage] = await Promise.all([
+        findingsStore.list(),
+        coverageStore.summary(),
+      ]);
+      return {
+        provider: providerLabel(cfg.backend),
+        model: cfg.model || agent.client.model() || '(none)',
+        target: target.baseURL(),
+        scopeCount: scope.list().filter((e) => e.mode === 'allow').length,
+        findings: findings.map((f) => ({ title: f.title, severity: f.severity, url: f.url })),
+        coverage: {
+          total: coverage.total,
+          passed: coverage.byStatus.passed,
+          failed: coverage.byStatus.failed,
+          wafBlocked: coverage.byStatus['waf-blocked'],
+          tried: coverage.byStatus.tried,
+          testedClasses: Object.keys(coverage.byVulnClass),
+        },
+      };
+    },
   } satisfies AppProps;
 
   try {
@@ -1435,7 +1456,7 @@ Custom gateways: /provider → "Custom OpenAI scheme" or "Custom Anthropic schem
 
 In the TUI: Enter send · Esc cancel turn · Ctrl-C quit
   Scroll: PgUp/PgDn/Home/End · mouse wheel
-Slash: /help /plan /clear /reset /exit /target /maxsteps /thinking /update
+Slash: /help /plan /clear /reset /exit /target /maxsteps /thinking /update /cockpit
 `);
 }
 

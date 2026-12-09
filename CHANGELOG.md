@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **`/cockpit` — security situational board** — an OpenCode-style overlay that
+  snapshots the engagement at a glance: current target & scope, confirmed
+  findings by severity, tested-surface coverage, and a short ranked list of
+  agentic next moves (set a target, triage & `/report`, run recon, cover
+  untested vuln classes, pin an unrestricted scope, review WAF-blocked probes).
+  The layout and heuristics are a pure, unit-tested core (`src/ui/cockpit.ts`);
+  the overlay (`src/ui-opentui/Cockpit.tsx`) is a thin renderer. Esc/q closes.
 - **Fourteen more OpenAI-compatible providers** — `huggingface` (Inference
   Providers router), `siliconflow`, `nebius`, `novita`, `lambda`, `chutes`,
   `zai` (Zhipu GLM), `sambanova`, `meta` (Llama API), `stepfun`, `gmi`

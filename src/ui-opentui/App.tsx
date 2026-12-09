@@ -71,6 +71,7 @@ import {
 } from '../ui/useTextField.js';
 import { AskModal } from './AskModal.js';
 import { ChatPane } from './ChatPane.js';
+import { Cockpit } from './Cockpit.js';
 import { Input } from './Input.js';
 import { MentionMenu } from './MentionMenu.js';
 import { PermissionModal, computePermissionBudget } from './PermissionModal.js';
@@ -115,6 +116,7 @@ export function App({
   startBurpBridge,
   generateFindingsReport,
   listJobs,
+  cockpitData,
   resumeSummary,
   onExit,
 }: AppProps) {
@@ -461,6 +463,28 @@ export function App({
         return;
       }
 
+      // Intercept /cockpit here rather than threading cockpitData through the
+      // (already very wide) handleSlash signature: it opens a React overlay,
+      // which is App-local state anyway (same reasoning as the modal pickers).
+      if (/^\/cockpit(\s|$)/i.test(agentValue.trim())) {
+        if (cockpitData) {
+          cockpitData()
+            .then((m) => dispatch({ type: 'set-cockpit', model: m }))
+            .catch((err: unknown) =>
+              dispatch({
+                type: 'append',
+                entry: { kind: 'error', text: `cockpit failed: ${String(err)}` },
+              }),
+            );
+        } else {
+          dispatch({
+            type: 'append',
+            entry: { kind: 'error', text: 'cockpit unavailable (no engagement stores wired)' },
+          });
+        }
+        return;
+      }
+
       if (agentValue.startsWith('/')) {
         const handled = handleSlash(
           agent,
@@ -507,6 +531,7 @@ export function App({
       startBurpBridge,
       generateFindingsReport,
       listJobs,
+      cockpitData,
     ],
   );
 
@@ -521,7 +546,11 @@ export function App({
   const extraInputLines = Math.max(0, inputLines - 1);
   const hasPerm = Boolean(state.pendingPerm);
   const hasModal = Boolean(
-    secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills,
+    secretInput ||
+      state.pendingPerm ||
+      state.pendingAsk ||
+      state.pendingSkills ||
+      state.pendingCockpit,
   );
   const hasMenu = !hasModal && (mentionMatches.length > 0 || slashMatches.length > 0);
   const permLayout = hasPerm
@@ -617,7 +646,14 @@ export function App({
 
   // Bracketed paste (what macOS Terminal / iTerm emit for Cmd+V).
   usePaste((event) => {
-    if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+    if (
+      secretInput ||
+      state.pendingPerm ||
+      state.pendingAsk ||
+      state.pendingSkills ||
+      state.pendingCockpit
+    )
+      return;
     const pasted = decodePasteEvent(event.bytes);
     if (pasted) insertPastedText(pasted);
   });
@@ -645,7 +681,14 @@ export function App({
     }
 
     // 1. Modal overlays consume keys before us.
-    if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+    if (
+      secretInput ||
+      state.pendingPerm ||
+      state.pendingAsk ||
+      state.pendingSkills ||
+      state.pendingCockpit
+    )
+      return;
 
     // 2. Global chords (expand / copy / paste / filter).
     if (e.ctrl && e.name === 'o') {
@@ -952,7 +995,14 @@ export function App({
       onMouseScroll={(e) => {
         // Root-level wheel so scrolling works over input/status too, not
         // only when the pointer is over the chat pane.
-        if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+        if (
+          secretInput ||
+          state.pendingPerm ||
+          state.pendingAsk ||
+          state.pendingSkills ||
+          state.pendingCockpit
+        )
+          return;
         if (!e.scroll) return;
         const step = Math.max(1, e.scroll.delta ?? 1) * 3;
         if (e.scroll.direction === 'up') scrollBy(step);
@@ -1010,6 +1060,12 @@ export function App({
             agent={agent}
             persistDisabledSkills={persistDisabledSkills}
             onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
+          />
+        ) : state.pendingCockpit ? (
+          <Cockpit
+            model={state.pendingCockpit}
+            width={Math.min(72, chatWidth)}
+            onClose={() => dispatch({ type: 'set-cockpit', model: null })}
           />
         ) : (
           <box style={{ flexDirection: 'column' }}>
