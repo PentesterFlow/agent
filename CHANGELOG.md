@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **opencode-style command menu** — the `/` command and `@` file menus now
+  highlight the selected row with a full-width accent bar (dark text on the
+  brand color) instead of only a colored caret, matching opencode's command
+  dialog. The caret, framed chrome, and column alignment are kept.
 - **opencode-style TUI chrome** — the status bar now leads with a filled
   posture **mode chip** (`ASK` / `AUTO` / `YOLO`, colored by how much the agent
   may do unattended) followed by a persistent `model · target · ★findings`

@@ -121,10 +121,26 @@ export function MenuRow({
   const secondaryText = secondary
     ? `  ${sliceToCells(secondary, Math.max(1, columns - PRIMARY_COL - 8), '…')}`
     : undefined;
+  // opencode-style selection: a full-width accent bar with dark text, rather
+  // than only a colored caret. The box backgroundColor fills the whole row
+  // (including the gap after the text); matching `bg` on each span keeps the
+  // characters themselves on-bar.
+  const barBg = selected ? theme.focus : undefined;
+  const primaryFg = selected ? 'black' : theme.text;
+  const secondaryFg = selected ? 'black' : theme.muted;
   return (
-    <box style={{ flexDirection: 'row', paddingX: 1, width: '100%', overflow: 'hidden' }}>
+    <box
+      style={{
+        flexDirection: 'row',
+        paddingX: 1,
+        width: '100%',
+        overflow: 'hidden',
+        backgroundColor: barBg,
+      }}
+    >
       <text
-        fg={selected ? theme.focus : theme.text}
+        fg={primaryFg}
+        bg={barBg}
         attributes={selected ? TextAttributes.BOLD : TextAttributes.DIM}
         truncate={!secondary}
       >
@@ -132,7 +148,12 @@ export function MenuRow({
         {primaryCol}
       </text>
       {secondary ? (
-        <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
+        <text
+          fg={secondaryFg}
+          bg={barBg}
+          attributes={selected ? undefined : TextAttributes.DIM}
+          truncate
+        >
           {secondaryText}
         </text>
       ) : null}
