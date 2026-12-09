@@ -25,6 +25,9 @@ export interface InputProps {
   hint?: string;
   /** Column width of the chat pane. */
   width?: number;
+  /** Border accent, so the composer frame reflects the active posture
+   *  (e.g. amber under YOLO) — opencode-style. Falls back to the brand color. */
+  accent?: string;
 }
 
 const CONTINUATION_INDENT = '  ';
@@ -78,7 +81,7 @@ export function Input(props: InputProps) {
   const innerWidth = Math.max(8, width - 4);
   const isEmpty = props.value.length === 0;
   const promptText = props.prompt ?? DEFAULT_PROMPT;
-  const borderColor = props.disabled ? theme.border.idle : theme.border.brand;
+  const borderColor = props.disabled ? theme.border.idle : (props.accent ?? theme.border.brand);
   const hint = props.hint !== undefined ? props.hint : DEFAULT_HINT;
   const placeholderText = props.placeholder ?? DEFAULT_PLACEHOLDER;
   const showCursor = true;

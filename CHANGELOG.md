@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **opencode-style TUI chrome** — the status bar now leads with a filled
+  posture **mode chip** (`ASK` / `AUTO` / `YOLO`, colored by how much the agent
+  may do unattended) followed by a persistent `model · target · ★findings`
+  segment line; the bordered composer tints its frame to the active posture
+  (amber under YOLO); and multi-line user prompts now carry a left `│` rail so a
+  prompt reads as one block, matching the existing tool/finding/error rails.
+  Single-column layout and the quiet-by-default status philosophy are kept.
+
 ### Added
 
 - **`/cockpit` — security situational board** — an OpenCode-style overlay that

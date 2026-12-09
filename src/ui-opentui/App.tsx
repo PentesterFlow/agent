@@ -61,6 +61,7 @@ import { handleSlash } from '../ui/commands/index.js';
 import { filterSlash } from '../ui/slashItems.js';
 import type { TranscriptEntry, TranscriptFilter } from '../ui/state.js';
 import { initialState, reducer } from '../ui/state.js';
+import { theme } from '../ui/theme.js';
 import { usePing } from '../ui/usePing.js';
 import {
   expandPastedTextMarkers,
@@ -171,7 +172,7 @@ export function App({
     (mode: 'ask' | 'auto-safe' | 'yolo') => {
       setPermissionMode?.(mode);
       setYolo?.(mode === 'yolo');
-      dispatch({ type: 'set-yolo', on: mode === 'yolo' });
+      dispatch({ type: 'set-perm-mode', mode });
     },
     [setPermissionMode, setYolo],
   );
@@ -1084,6 +1085,7 @@ export function App({
               apiReady={state.apiReady}
               activeSkill={state.activeSkill}
               yolo={state.yolo}
+              mode={state.permMode}
               ctxTokens={statusInfo.ctxTokens}
               compactThreshold={statusInfo.compactThreshold}
               memoryItems={statusInfo.memoryItems}
@@ -1106,6 +1108,7 @@ export function App({
               value={inputValue}
               cursor={input.cursor}
               width={chatWidth}
+              accent={state.yolo ? theme.superMode : theme.border.brand}
               hint={
                 state.busy
                   ? queueLen > 0

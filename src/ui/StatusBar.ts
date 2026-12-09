@@ -8,6 +8,9 @@ export interface StatusProps {
   apiReady: boolean;
   activeSkill: string | null;
   yolo: boolean;
+  /** Permission posture for the opencode-style mode chip. Optional so callers
+   *  (and tests) that don't set it simply render no chip. */
+  mode?: 'ask' | 'auto-safe' | 'yolo';
   ctxTokens: number;
   compactThreshold: number;
   memoryItems: number;

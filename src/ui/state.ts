@@ -84,6 +84,10 @@ export interface AppState {
    *  live registry state every render). */
   pendingCockpit: CockpitModel | null;
   yolo: boolean;
+  /** Current permission posture, surfaced as the opencode-style mode chip in
+   *  the status bar. `yolo` stays as the fast boolean the hot paths read; this
+   *  carries the finer ask/auto-safe distinction for display. */
+  permMode: 'ask' | 'auto-safe' | 'yolo';
   phase: UiPhase;
   transcriptFilter: TranscriptFilter;
   /** Display name of the tool currently executing, shown in the busy status
@@ -116,6 +120,7 @@ export function initialState(banner: string, bannerData: BannerData): AppState {
     pendingSkills: false,
     pendingCockpit: null,
     yolo: false,
+    permMode: 'ask',
     phase: 'idle',
     transcriptFilter: 'all',
     runningTool: null,
@@ -134,6 +139,7 @@ export type Action =
   | { type: 'set-api-ready'; ready: boolean }
   | { type: 'set-active-skill'; name: string | null }
   | { type: 'set-yolo'; on: boolean }
+  | { type: 'set-perm-mode'; mode: 'ask' | 'auto-safe' | 'yolo' }
   | { type: 'set-compact-mode'; on: boolean }
   | { type: 'set-perm'; req: PermissionRequest | null }
   | { type: 'set-ask'; req: AskRequest | null }
@@ -193,7 +199,15 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'set-active-skill':
       return { ...state, activeSkill: action.name };
     case 'set-yolo':
-      return { ...state, yolo: action.on };
+      return {
+        ...state,
+        yolo: action.on,
+        // Keep the display mode in step when YOLO is toggled directly (e.g. the
+        // shortcut) without routing through set-perm-mode.
+        permMode: action.on ? 'yolo' : state.permMode === 'yolo' ? 'ask' : state.permMode,
+      };
+    case 'set-perm-mode':
+      return { ...state, permMode: action.mode, yolo: action.mode === 'yolo' };
     case 'set-compact-mode':
       return { ...state, compactMode: action.on };
     case 'set-perm':

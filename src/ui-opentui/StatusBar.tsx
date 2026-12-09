@@ -39,16 +39,44 @@ export interface OpenTuiStatusProps extends StatusProps {
   maxWidth?: number;
 }
 
+/** opencode-style posture chip: a short, background-filled badge pinned at the
+ *  far left of the bar. Colored by how much the agent may do unattended. */
+function modeChipFor(mode: StatusProps['mode']): { label: string; bg: string } | null {
+  switch (mode) {
+    case 'yolo':
+      return { label: 'YOLO', bg: theme.superMode };
+    case 'auto-safe':
+      return { label: 'AUTO', bg: theme.focus };
+    case 'ask':
+      return { label: 'ASK', bg: theme.muted };
+    default:
+      return null;
+  }
+}
+
 export function StatusBar(props: OpenTuiStatusProps) {
-  const maxWidth = props.maxWidth ?? 200;
+  const chip = modeChipFor(props.mode);
+  // The chip (` AUTO `) eats into the line budget so the bar never overflows.
+  const chipCells = chip ? chip.label.length + 2 : 0;
+  const maxWidth = (props.maxWidth ?? 200) - chipCells - (chipCells ? 1 : 0);
   return (
     <box style={{ flexDirection: 'row', width: '100%', justifyContent: 'space-between' }}>
-      {props.busy ? (
-        <BusyLine {...props} maxWidth={maxWidth} />
-      ) : (
-        <IdleLine {...props} maxWidth={maxWidth} />
-      )}
-      {props.yolo ? (
+      <box style={{ flexDirection: 'row' }}>
+        {chip ? (
+          <text fg="black" bg={chip.bg} attributes={TextAttributes.BOLD}>
+            {` ${chip.label} `}
+          </text>
+        ) : null}
+        {chip ? <text> </text> : null}
+        {props.busy ? (
+          <BusyLine {...props} maxWidth={maxWidth} />
+        ) : (
+          <IdleLine {...props} maxWidth={maxWidth} />
+        )}
+      </box>
+      {/* Legacy right-pinned YOLO badge only when no chip carries the posture
+          (keeps the quiet-mode tests that pass `yolo` without `mode`). */}
+      {props.yolo && !chip ? (
         <text fg={theme.superMode} attributes={TextAttributes.BOLD}>
           YOLO
         </text>
