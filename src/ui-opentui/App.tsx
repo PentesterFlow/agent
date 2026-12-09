@@ -1075,9 +1075,10 @@ export function App({
                 cwd={mentionDirBase?.dir ?? ''}
                 candidates={mentionMatches}
                 selected={mentionIdx}
+                width={chatWidth}
               />
             ) : slashMatches.length > 0 ? (
-              <SlashMenu items={slashMatches} selected={slashIdx} />
+              <SlashMenu items={slashMatches} selected={slashIdx} width={chatWidth} />
             ) : null}
             {/* Status (Writing / Thinking / Ready) sits ABOVE the prompt box. */}
             <StatusBar

@@ -22,6 +22,9 @@ export const theme = {
   text: '#FFFFFF' as const,
   /** Secondary / dim copy. */
   muted: '#A0A0A0' as const,
+  /** Selected-row highlight bar (opencode-style menus): a subtle warm elevation
+   *  over the terminal background, readable with bright text on top. */
+  selection: '#3a3531' as const,
   success: 'green' as const,
   warning: 'yellow' as const,
   error: 'red' as const,

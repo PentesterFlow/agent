@@ -8,10 +8,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- **opencode-style command menu** — the `/` command and `@` file menus now
-  highlight the selected row with a full-width accent bar (dark text on the
-  brand color) instead of only a colored caret, matching opencode's command
-  dialog. The caret, framed chrome, and column alignment are kept.
+- **opencode-style command menu** — the `/` command and `@` file menus are now
+  borderless, full-width lists flush to the left edge and anchored directly
+  above the composer (no bordered card, header, or caret), exactly like
+  opencode's command menu. The selected row is carried by a subtle full-width
+  highlight bar with its description brightened; descriptions stay column-
+  aligned. The first-run setup picker keeps its bordered card (new `inline` flag
+  on the shared `MenuFrame`/`MenuRow`).
 - **opencode-style TUI chrome** — the status bar now leads with a filled
   posture **mode chip** (`ASK` / `AUTO` / `YOLO`, colored by how much the agent
   may do unattended) followed by a persistent `model · target · ★findings`
