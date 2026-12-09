@@ -17,7 +17,7 @@ export interface SkillRoute {
   guidance: string;
 }
 
-const SKILL_KEYWORDS: Record<string, string[]> = {
+export const SKILL_KEYWORDS: Record<string, string[]> = {
   recon: [
     'recon',
     'subdomain',

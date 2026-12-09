@@ -14,6 +14,7 @@ let lastBody: Record<string, unknown> | null = null;
 let lastApiKeyHeader: string | undefined;
 let nextStatus = 200;
 let nextResponse: unknown = {};
+let nextSSE: string | null = null;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -32,6 +33,11 @@ beforeAll(async () => {
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       lastBody = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      if (lastBody.stream === true && nextSSE !== null) {
+        res.writeHead(nextStatus, { 'Content-Type': 'text/event-stream' });
+        res.end(nextSSE);
+        return;
+      }
       res.writeHead(nextStatus, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(nextResponse));
     });
@@ -194,5 +200,95 @@ describe('AnthropicClient response mapping', () => {
     await expect(
       client().chat({ model: 'claude-test', messages: [{ role: 'user', content: 'hi' }] }),
     ).rejects.toThrow(/bad model/);
+  });
+});
+
+describe('AnthropicClient streaming', () => {
+  function sse(events: Array<{ type: string } & Record<string, unknown>>): string {
+    return `${events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}`).join('\n\n')}\n\n`;
+  }
+
+  it('is a StreamingClient (exposes chatStream)', () => {
+    expect(typeof client().chatStream).toBe('function');
+  });
+
+  it('streams text deltas in order and returns the joined message + usage', async () => {
+    nextStatus = 200;
+    nextSSE = sse([
+      {
+        type: 'message_start',
+        message: { usage: { input_tokens: 42, cache_read_input_tokens: 30 } },
+      },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hel' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'lo' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 7 } },
+      { type: 'message_stop' },
+    ]);
+    const deltas: string[] = [];
+    const out = await client().chatStream(
+      { model: 'claude-test', messages: [{ role: 'user', content: 'hi' }] },
+      (d) => deltas.push(d),
+    );
+    expect(deltas).toEqual(['Hel', 'lo']);
+    expect(out.message.content).toBe('Hello');
+    expect(out.finishReason).toBe('stop');
+    expect(out.usage).toEqual({ inputTokens: 42, outputTokens: 7, cachedInputTokens: 30 });
+    // The request must have asked for a stream.
+    expect(lastBody?.stream).toBe(true);
+  });
+
+  it('assembles a streamed tool_use block from input_json_delta fragments', async () => {
+    nextStatus = 200;
+    nextSSE = sse([
+      { type: 'message_start', message: { usage: { input_tokens: 10 } } },
+      {
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'tool_use', id: 'toolu_1', name: 'http' },
+      },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'input_json_delta', partial_json: '{"url":' },
+      },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'input_json_delta', partial_json: '"https://x.test"}' },
+      },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 5 } },
+      { type: 'message_stop' },
+    ]);
+    const out = await client().chatStream(
+      { model: 'claude-test', messages: [{ role: 'user', content: 'go' }] },
+      () => {},
+    );
+    expect(out.finishReason).toBe('tool_calls');
+    expect(out.message.toolCalls).toEqual([
+      {
+        id: 'toolu_1',
+        type: 'function',
+        function: { name: 'http', arguments: '{"url":"https://x.test"}' },
+      },
+    ]);
+    // Tool-use blocks carry no visible text.
+    expect(out.message.content).toBe('');
+  });
+
+  it('throws when the stream carries an error event', async () => {
+    nextStatus = 200;
+    nextSSE = sse([
+      { type: 'message_start', message: { usage: { input_tokens: 1 } } },
+      { type: 'error', error: { message: 'overloaded_error' } },
+    ]);
+    await expect(
+      client().chatStream(
+        { model: 'claude-test', messages: [{ role: 'user', content: 'hi' }] },
+        () => {},
+      ),
+    ).rejects.toThrow(/overloaded_error/);
   });
 });
