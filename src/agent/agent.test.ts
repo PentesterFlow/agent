@@ -682,6 +682,10 @@ describe('Agent.run', () => {
         finishReason: 'stop',
       },
     ]);
+    // A small-TPM / small-context provider has a low auto-compact gate; the
+    // compaction input budget scales to it and floors at the legacy 22k, so the
+    // summarizer input stays tight regardless of how huge the history grew.
+    agent.setAutoCompactThreshold(1);
     const { sink } = collect();
     await agent.run('start', new AbortController().signal, sink);
     await agent.compact(new AbortController().signal, sink);
@@ -690,6 +694,28 @@ describe('Agent.run', () => {
     const compactText = compactReq?.messages[1]?.content ?? '';
     expect(compactText.length).toBeLessThan(23_000);
     expect(compactText).toContain('Older conversation text was omitted');
+  });
+
+  it('scales compaction input to a large context gate instead of a flat cap', async () => {
+    const huge = `older context ${'x'.repeat(100_000)}`;
+    const { agent, client } = makeAgentWithClient([
+      { message: { role: 'assistant', content: huge }, finishReason: 'stop' },
+      {
+        message: { role: 'assistant', content: '## Current objective\n- keep going' },
+        finishReason: 'stop',
+      },
+    ]);
+    // A large context gate lets the summarizer see far more of the history than
+    // the old flat 22k cap allowed (here ~64k for the default 16k-token gate).
+    agent.setAutoCompactThreshold(16_000);
+    const { sink } = collect();
+    await agent.run('start', new AbortController().signal, sink);
+    await agent.compact(new AbortController().signal, sink);
+
+    const compactText = client.requests[1]?.messages[1]?.content ?? '';
+    expect(compactText.length).toBeGreaterThan(23_000);
+    // ~64k tail plus the short "omitted" marker line prepended to it.
+    expect(compactText.length).toBeLessThan(65_000);
   });
 
   it('circuit-breaker stops retrying auto-compact after 3 failures', async () => {
@@ -1448,6 +1474,120 @@ describe('Agent parallel tool dispatch (E1)', () => {
     // History keeps the same order: assistant, tool(first), tool(second).
     const toolMsgs = agent.getHistory().filter((m) => m.role === 'tool');
     expect(toolMsgs.map((m) => m.toolCallID)).toEqual(['c1', 'c2']);
+  });
+});
+
+// ---------- Mixed (stateful + independent) dispatch ----------
+
+/** A tool registered under a name in the agent's STATEFUL_TOOLS set ('todo'),
+ *  so any batch containing it takes the segmented mixed-dispatch path. Appends
+ *  to a shared order log so tests can assert barrier ordering. */
+class StatefulMarkerTool implements Tool {
+  constructor(private readonly log: string[] = []) {}
+  name(): string {
+    return 'todo';
+  }
+  description(): string {
+    return 'todo';
+  }
+  schema(): Record<string, unknown> {
+    return { type: 'object', properties: { id: { type: 'string' } } };
+  }
+  requiresPermission(): boolean {
+    return false;
+  }
+  async run(args: Record<string, unknown>): Promise<string> {
+    this.log.push(`todo:${String(args.id ?? '')}`);
+    return `stateful-ok:${String(args.id ?? '')}`;
+  }
+}
+
+/** A trivial stateless tool that appends to a shared order log on run. */
+class RecorderTool implements Tool {
+  constructor(private readonly log: string[]) {}
+  name(): string {
+    return 'rec';
+  }
+  description(): string {
+    return 'rec';
+  }
+  schema(): Record<string, unknown> {
+    return { type: 'object', properties: { id: { type: 'string' } } };
+  }
+  requiresPermission(): boolean {
+    return false;
+  }
+  async run(args: Record<string, unknown>): Promise<string> {
+    this.log.push(`rec:${String(args.id ?? '')}`);
+    return `rec-ok:${String(args.id ?? '')}`;
+  }
+}
+
+describe('Agent mixed stateful + independent dispatch', () => {
+  it('runs the independent calls concurrently while the stateful call is a barrier', async () => {
+    const agent = agentWithTools(
+      [
+        {
+          message: {
+            role: 'assistant',
+            content: '',
+            toolCalls: [
+              toolCall('c1', 'barrier', { id: 'a' }),
+              toolCall('c2', 'barrier', { id: 'b' }),
+              toolCall('c3', 'todo', { id: 't' }),
+            ],
+          },
+          finishReason: 'tool_calls',
+        },
+        { message: { role: 'assistant', content: 'done' }, finishReason: 'stop' },
+      ],
+      // BarrierTool(2) only resolves to parallel-ok if both barriers are in
+      // flight at once — proving the stateless segment runs concurrently even
+      // though the batch also contains a stateful tool.
+      [new BarrierTool(2), new StatefulMarkerTool()],
+    );
+    const { events, sink } = collect();
+    await agent.run('go', new AbortController().signal, sink);
+    const results = events
+      .filter((e) => e.type === 'tool-result')
+      .map((e) => (e.type === 'tool-result' ? e.result : ''));
+    expect(results).toEqual(['parallel-ok:a', 'parallel-ok:b', 'stateful-ok:t']);
+    // History keeps input order: tool(c1), tool(c2), tool(c3).
+    const toolMsgs = agent.getHistory().filter((m) => m.role === 'tool');
+    expect(toolMsgs.map((m) => m.toolCallID)).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('runs a stateless call placed after a stateful one strictly after it', async () => {
+    const log: string[] = [];
+    const agent = agentWithTools(
+      [
+        {
+          message: {
+            role: 'assistant',
+            content: '',
+            toolCalls: [
+              // Two independent calls, then a stateful barrier, then one more
+              // independent call. The last must observe the barrier's ordering.
+              toolCall('c1', 'delay', { id: 'a', delay_ms: 0 }),
+              toolCall('c2', 'delay', { id: 'b', delay_ms: 0 }),
+              toolCall('c3', 'todo', { id: 't' }),
+              toolCall('c4', 'rec', { id: 'r' }),
+            ],
+          },
+          finishReason: 'tool_calls',
+        },
+        { message: { role: 'assistant', content: 'done' }, finishReason: 'stop' },
+      ],
+      [new DelayTool(), new StatefulMarkerTool(log), new RecorderTool(log)],
+    );
+    const { events, sink } = collect();
+    await agent.run('go', new AbortController().signal, sink);
+    // The post-barrier stateless call runs after the stateful one.
+    expect(log).toEqual(['todo:t', 'rec:r']);
+    const order = events
+      .filter((e) => e.type === 'tool-result')
+      .map((e) => (e.type === 'tool-result' ? e.result : ''));
+    expect(order).toEqual(['done:a', 'done:b', 'stateful-ok:t', 'rec-ok:r']);
   });
 });
 

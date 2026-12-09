@@ -14,8 +14,32 @@ import { normalizeHeading, splitMarkdownSections } from '../shared/markdownSecti
 export const MAX_MEMORY_LIST = 200;
 
 /** Compaction input is truncated to this many characters (tail-biased) so
- *  the summarization prompt itself doesn't blow the context budget. */
+ *  the summarization prompt itself doesn't blow the context budget. Used as the
+ *  floor for the adaptive limit below, and the default when no budget is known. */
 export const COMPACTION_INPUT_CHAR_LIMIT = 22_000;
+
+/** Chars per token for the rough /4 estimate this codebase uses elsewhere. */
+const COMPACTION_CHARS_PER_TOKEN = 4;
+
+/** Hard ceiling on the compaction input (~50k tokens). A summary never needs
+ *  the entire history verbatim, and this bounds the one-off cost of the
+ *  compaction call on very-large-context models. */
+export const COMPACTION_INPUT_CHAR_CEILING = 200_000;
+
+/** The compaction input char budget for a session whose auto-compact gate sits
+ *  at `thresholdTokens`. A flat cap silently discards history the model was
+ *  still holding in context moments before compaction fired; scaling the cap to
+ *  the gate preserves that signal for the summarizer. Floored at the legacy
+ *  22k (so small-context sessions are unchanged) and ceilinged so a huge-context
+ *  model can't turn one compaction into a runaway request. A non-positive
+ *  threshold (auto-compact disabled) falls back to the floor. */
+export function compactionInputCharLimit(thresholdTokens: number): number {
+  if (!Number.isFinite(thresholdTokens) || thresholdTokens <= 0) {
+    return COMPACTION_INPUT_CHAR_LIMIT;
+  }
+  const scaled = Math.floor(thresholdTokens * COMPACTION_CHARS_PER_TOKEN);
+  return Math.min(COMPACTION_INPUT_CHAR_CEILING, Math.max(COMPACTION_INPUT_CHAR_LIMIT, scaled));
+}
 
 export function buildTurnLearningText(userMsg: string, assistantMsg: string): string {
   return [
@@ -156,7 +180,10 @@ export function formatHistoryForCompaction(messages: Message[]): string {
   return lines.join('\n');
 }
 
-export function boundedHistoryForCompaction(messages: Message[]): string {
+export function boundedHistoryForCompaction(
+  messages: Message[],
+  charLimit: number = COMPACTION_INPUT_CHAR_LIMIT,
+): string {
   // Microcompact tool bodies first so the LLM summarizer sees structure,
   // not megabytes of HTTP/shell spam (Claude Code-style staged compact).
   const micro = microcompactMessages(messages, {
@@ -164,12 +191,12 @@ export function boundedHistoryForCompaction(messages: Message[]): string {
     maxToolResultChars: MICROCOMPACT_MAX_TOOL_CHARS,
   });
   const full = formatHistoryForCompaction(micro.messages);
-  if (full.length <= COMPACTION_INPUT_CHAR_LIMIT) return full;
-  const tail = full.slice(-COMPACTION_INPUT_CHAR_LIMIT);
+  if (full.length <= charLimit) return full;
+  const tail = full.slice(-charLimit);
   const boundary = tail.indexOf('\n[');
   const trimmed = boundary > 0 ? tail.slice(boundary) : tail;
   return [
-    `[system]\nOlder conversation text was omitted because the compaction input exceeded ${COMPACTION_INPUT_CHAR_LIMIT} characters. Preserve continuity from persistent memory and the newest visible context below.`,
+    `[system]\nOlder conversation text was omitted because the compaction input exceeded ${charLimit} characters. Preserve continuity from persistent memory and the newest visible context below.`,
     trimmed,
   ].join('\n');
 }

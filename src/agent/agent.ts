@@ -33,6 +33,7 @@ import {
   appendMemorySection,
   boundedHistoryForCompaction,
   buildTurnLearningText,
+  compactionInputCharLimit,
   countMemoryItems,
   formatHistoryForCompaction,
   formatPinnedMemory,
@@ -848,7 +849,10 @@ export class Agent {
           },
           {
             role: 'user',
-            content: boundedHistoryForCompaction(historySnap.slice(1)),
+            content: boundedHistoryForCompaction(
+              historySnap.slice(1),
+              compactionInputCharLimit(this.autoCompactThreshold),
+            ),
           },
         ],
       };
@@ -1151,9 +1155,18 @@ export class Agent {
     working: Message[],
   ): Promise<Array<{ name: string; err: string; result: string }>> {
     const outcomes: Array<{ name: string; err: string; result: string }> = [];
-    const sequential =
-      toolCalls.length <= 1 ||
-      toolCalls.some((tc) => STATEFUL_TOOLS.has(canonicalToolName(tc.function.name)));
+    const statefulFlags = toolCalls.map((tc) =>
+      STATEFUL_TOOLS.has(canonicalToolName(tc.function.name)),
+    );
+    const statefulCount = statefulFlags.filter(Boolean).length;
+    const statelessCount = toolCalls.length - statefulCount;
+    // Run strictly sequentially only when there is nothing to parallelize: a
+    // single call, an all-stateful batch, or a batch with at most one
+    // independent call (parallelizing one call buys nothing, and this keeps the
+    // carefully-tuned abort/synthesize path below untouched for those cases).
+    // A batch with a stateful tool *and* ≥2 independent ones falls through to
+    // the segmented mixed path, which still parallelizes the independent runs.
+    const sequential = toolCalls.length <= 1 || (statefulCount > 0 && statelessCount <= 1);
 
     if (sequential) {
       // Track which calls already got a tool message so an abort mid-batch can
@@ -1213,6 +1226,68 @@ export class Agent {
         });
       }
     });
+
+    if (statefulCount > 0) {
+      // Mixed batch: ≥2 independent calls plus ≥1 state-mutating call. Walk the
+      // batch in input order, running each maximal run of consecutive stateless
+      // calls concurrently (bounded) and each stateful call alone as an
+      // ordering barrier. This preserves the exact observable ordering of the
+      // fully-sequential path — a stateful tool never overlaps any other call,
+      // and a stateless call that the model placed *after* a stateful one still
+      // runs after it — while independent probes on either side no longer wait
+      // on each other. Every call always yields a result (runParsedToolCall
+      // short-circuits to an aborted-error result once the signal fires), so,
+      // like the pure-parallel branch, no tool_use is ever left dangling and we
+      // don't need the sequential branch's synthesize step.
+      const mixedResults = new Array<ToolCallResult | undefined>(toolCalls.length);
+      let i = 0;
+      while (i < toolCalls.length) {
+        const tc = toolCalls[i];
+        if (!tc) {
+          i += 1;
+          continue;
+        }
+        if (statefulFlags[i] === true) {
+          mixedResults[i] = await this.runParsedToolCall(
+            tc,
+            parsedAll[i] ?? this.parseToolCall(tc),
+            signal,
+          );
+          i += 1;
+          continue;
+        }
+        // Extend the segment over consecutive stateless calls.
+        let j = i;
+        while (j < toolCalls.length && statefulFlags[j] !== true) j += 1;
+        const start = i;
+        const segment = toolCalls.slice(start, j);
+        const segResults = await mapWithConcurrency(segment, MAX_PARALLEL_TOOL_CALLS, (stc, k) =>
+          this.runParsedToolCall(stc, parsedAll[start + k] ?? this.parseToolCall(stc), signal),
+        );
+        for (let k = 0; k < segResults.length; k += 1) mixedResults[start + k] = segResults[k];
+        i = j;
+      }
+      // Record in input order so history / tool_result pairing is deterministic.
+      toolCalls.forEach((tc, idx) => {
+        const parsed = parsedAll[idx];
+        const res = mixedResults[idx];
+        if (parsed && res) {
+          this.recordToolResult(tc, parsed, res, emit, working);
+          outcomes.push({ name: tc.function.name, err: res.errStr, result: res.result });
+        }
+      });
+      await this.save().catch((err) =>
+        emit({
+          type: 'error',
+          err: new Error(
+            `⚠ failed to save session — progress may be lost on restart: ${errMessage(err)}`,
+          ),
+        }),
+      );
+      if (signal.aborted) throw new Error('aborted');
+      return outcomes;
+    }
+
     const results = await mapWithConcurrency(toolCalls, MAX_PARALLEL_TOOL_CALLS, (tc, i) =>
       this.runParsedToolCall(tc, parsedAll[i] ?? this.parseToolCall(tc), signal),
     );
@@ -1567,7 +1642,10 @@ export class Agent {
         },
         {
           role: 'user',
-          content: boundedHistoryForCompaction(historySnap.slice(1)),
+          content: boundedHistoryForCompaction(
+            historySnap.slice(1),
+            compactionInputCharLimit(this.autoCompactThreshold),
+          ),
         },
       ],
     };

@@ -30,10 +30,18 @@ function withRetryAfter(err: BackendError, resp: Response): BackendError {
   return err;
 }
 
+type CacheControl = { type: 'ephemeral' };
+
 type ContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: string };
+  | { type: 'text'; text: string; cache_control?: CacheControl }
+  | {
+      type: 'tool_use';
+      id: string;
+      name: string;
+      input: Record<string, unknown>;
+      cache_control?: CacheControl;
+    }
+  | { type: 'tool_result'; tool_use_id: string; content: string; cache_control?: CacheControl };
 
 interface AnthropicResponse {
   content?: Array<{
@@ -271,6 +279,19 @@ function encodeRequest(
     };
     body.tools = tools;
   }
+  // Cache the conversation prefix too, not only system + tools. In a long
+  // agent loop the history — many large tool_result blocks — is re-sent every
+  // turn and, without a breakpoint here, billed as full input tokens each
+  // time even though all but the newest turn is byte-identical to the last
+  // request. Marking the final content block makes the whole prior
+  // conversation a cacheable prefix. The breakpoint is *rolling*: it moves to
+  // the new last block every turn, and Anthropic's longest-prefix cache
+  // matching turns everything up to the previous turn's breakpoint into a
+  // cache read, writing only the newly-appended delta. Cache reads are matched
+  // by prefix regardless of where past breakpoints sat, so one rolling marker
+  // is enough. This is the 3rd breakpoint (system + last tool are the other
+  // two); the API allows up to 4.
+  markLastBlockCacheable(messages);
   // Only send temperature to models that accept it — opus-4-7/4-8 (and the
   // Fable/Mythos 5 family) 400 on any sampling parameter.
   if (genOpts.temperature !== undefined && anthropicAcceptsTemperature(model)) {
@@ -299,6 +320,18 @@ function mergeAdjacentSameRole(
     }
   }
   return out;
+}
+
+/** Add an ephemeral cache breakpoint to the last content block of the last
+ *  message, so the conversation history becomes a cacheable prefix. No-op on an
+ *  empty history (nothing to cache) — small prefixes below the backend's
+ *  minimum cacheable size are simply not cached by the API, at no cost. */
+function markLastBlockCacheable(
+  messages: Array<{ role: 'user' | 'assistant'; content: ContentBlock[] }>,
+): void {
+  const lastMsg = messages[messages.length - 1];
+  const lastBlock = lastMsg?.content[lastMsg.content.length - 1];
+  if (lastBlock) lastBlock.cache_control = { type: 'ephemeral' };
 }
 
 function encodeMessage(m: Message): { role: 'user' | 'assistant'; content: ContentBlock[] } | null {

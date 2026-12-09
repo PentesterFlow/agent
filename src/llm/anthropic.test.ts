@@ -88,6 +88,63 @@ describe('AnthropicClient request encoding', () => {
     expect(tools[1].cache_control).toEqual({ type: 'ephemeral' });
   });
 
+  it('marks the last message block as a rolling conversation cache breakpoint', async () => {
+    nextStatus = 200;
+    nextResponse = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
+    const req: ChatRequest = {
+      model: 'claude-test',
+      messages: [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'first' },
+        { role: 'assistant', content: 'reply' },
+        { role: 'user', content: 'second' },
+      ],
+    };
+    await client().chat(req);
+    const messages = lastBody?.messages as Array<{
+      role: string;
+      content: Array<{ cache_control?: { type: string } }>;
+    }>;
+    const last = messages[messages.length - 1];
+    const lastBlock = last.content[last.content.length - 1];
+    expect(lastBlock.cache_control).toEqual({ type: 'ephemeral' });
+    // Only the tail carries the breakpoint — earlier turns stay unmarked so we
+    // never exceed Anthropic's 4-breakpoint limit.
+    const earlier = messages.slice(0, -1).flatMap((m) => m.content);
+    for (const block of earlier) expect(block.cache_control).toBeUndefined();
+  });
+
+  it('merges the cache breakpoint onto the last tool_result of a parallel batch', async () => {
+    nextStatus = 200;
+    nextResponse = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
+    const req: ChatRequest = {
+      model: 'claude-test',
+      messages: [
+        { role: 'user', content: 'go' },
+        {
+          role: 'assistant',
+          content: '',
+          toolCalls: [
+            { id: 'a', type: 'function', function: { name: 'http', arguments: '{}' } },
+            { id: 'b', type: 'function', function: { name: 'http', arguments: '{}' } },
+          ],
+        },
+        { role: 'tool', toolCallID: 'a', content: 'res-a' },
+        { role: 'tool', toolCallID: 'b', content: 'res-b' },
+      ],
+    };
+    await client().chat(req);
+    const messages = lastBody?.messages as Array<{
+      role: string;
+      content: Array<{ cache_control?: { type: string } }>;
+    }>;
+    const last = messages[messages.length - 1];
+    // Both tool_results collapse into one user turn; only the final block is marked.
+    expect(last.content).toHaveLength(2);
+    expect(last.content[0].cache_control).toBeUndefined();
+    expect(last.content[1].cache_control).toEqual({ type: 'ephemeral' });
+  });
+
   it('sends the api key via x-api-key, never as a query param', async () => {
     nextStatus = 200;
     nextResponse = { content: [{ type: 'text', text: 'hi' }], stop_reason: 'end_turn' };
