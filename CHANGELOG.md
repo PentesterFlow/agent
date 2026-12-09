@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Six more OpenAI-compatible providers** — `huggingface` (Inference Providers
+  router), `siliconflow`, `nebius`, `novita`, `lambda`, and `chutes` join the
+  provider catalog, selectable via `/provider` → "More providers…". Each is a
+  Bearer-auth preset with a verified base URL and curated model list (live
+  `/models` still wins); keys read from their standard env vars
+  (`HF_TOKEN`, `SILICONFLOW_API_KEY`, `NEBIUS_API_KEY`, `NOVITA_API_KEY`,
+  `LAMBDA_API_KEY`, `CHUTES_API_KEY`).
 - **OpenTUI-only terminal UI** — full-width chat, app-owned scroll,
   click-to-expand tool output and subagent progress, calm status chrome.
   Ink path and left sidebar removed.
