@@ -12,7 +12,7 @@
 // as slash/@ menus) so a 30-skill list doesn't blow past a short terminal.
 
 import { TextAttributes } from '@opentui/core';
-import { useKeyboard } from '@opentui/react';
+import { useKeyboard, useTerminalDimensions } from '@opentui/react';
 import { useState } from 'react';
 import type { Agent } from '../agent/agent.js';
 import type { PersistDisabledSkills } from '../ui/appTypes.js';
@@ -23,16 +23,20 @@ export interface SkillsModalProps {
   agent: Agent;
   persistDisabledSkills?: PersistDisabledSkills;
   onClose: () => void;
+  /** Full chat width so the opencode-style highlight bar spans edge to edge. */
+  width?: number;
 }
 
 /** Visible skill rows before scroll cues kick in. */
 const SKILLS_WINDOW = 12;
 
-export function SkillsModal({ agent, persistDisabledSkills, onClose }: SkillsModalProps) {
+export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: SkillsModalProps) {
   const [idx, setIdx] = useState(0);
   const [, setTick] = useState(0);
   const [busyName, setBusyName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { width: columns } = useTerminalDimensions();
+  const w = Math.max(20, Math.min(columns, width ?? columns));
 
   const skills = agent.skills.list();
   const total = skills.length;
@@ -114,19 +118,9 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose }: SkillsMod
 
   if (total === 0) {
     return (
-      <box
-        style={{
-          border: true,
-          borderStyle: 'rounded',
-          borderColor: theme.border.focus,
-          flexDirection: 'column',
-          alignSelf: 'center',
-          paddingX: 2,
-          paddingY: 1,
-        }}
-      >
+      <box style={{ flexDirection: 'column', width: w, paddingX: 1 }}>
         <box style={{ flexDirection: 'row' }}>
-          <text fg={theme.focus} attributes={TextAttributes.BOLD}>
+          <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
             SKILLS
           </text>
         </box>
@@ -145,34 +139,22 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose }: SkillsMod
   const enabledCount = skills.filter((s) => !agent.skills.isDisabled(s.name)).length;
 
   return (
-    <box
-      style={{
-        border: true,
-        borderStyle: 'rounded',
-        borderColor: theme.border.focus,
-        flexDirection: 'column',
-        alignSelf: 'center',
-        paddingX: 2,
-        paddingY: 1,
-      }}
-    >
-      <box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <text fg={theme.focus} attributes={TextAttributes.BOLD}>
+    <box style={{ flexDirection: 'column', width: w }}>
+      <box style={{ flexDirection: 'row', justifyContent: 'space-between', paddingX: 1, width: w }}>
+        <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
           SKILLS
         </text>
         <text fg={theme.muted} attributes={TextAttributes.DIM}>
           {enabledCount}/{total} enabled
         </text>
       </box>
-      <box style={{ flexDirection: 'row' }}>
-        <text fg={theme.text} attributes={TextAttributes.BOLD}>
-          Toggle skills available to the agent
-        </text>
+      <box style={{ flexDirection: 'row', paddingX: 1 }}>
+        <text fg={theme.text}>Toggle skills available to the agent</text>
       </box>
       {win.hiddenAbove > 0 ? (
-        <box style={{ flexDirection: 'row', marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
-            ··· {win.hiddenAbove} more above ···
+            {theme.glyphs.overflow}
           </text>
         </box>
       ) : (
@@ -186,17 +168,34 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose }: SkillsMod
           const busy = busyName === s.name || busyName === '*';
           const stateLabel = busy ? '…    ' : disabled ? '[off]' : '[on] ';
           const stateColor = busy ? theme.warning : disabled ? theme.muted : theme.success;
+          const barBg = selected ? theme.selection : undefined;
+          // opencode row grammar: edge-to-edge highlight + `┃` focus bar; the
+          // [on]/[off] state stands in for the `▪` current marker here.
           return (
-            <box key={s.name} style={{ flexDirection: 'row' }}>
-              <text fg={selected ? theme.focus : theme.text}>
-                {selected ? `${theme.glyphs.caret} ` : '  '}
+            <box
+              key={s.name}
+              style={{ flexDirection: 'row', width: w, overflow: 'hidden', backgroundColor: barBg }}
+            >
+              <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
+                {selected ? `${theme.glyphs.selbar} ` : '  '}
               </text>
-              <text fg={stateColor}>{stateLabel}</text>
-              <text fg={selected ? theme.focus : disabled ? theme.muted : theme.text}>
+              <text fg={stateColor} bg={barBg}>
+                {stateLabel}
+              </text>
+              <text
+                fg={disabled ? theme.muted : theme.text}
+                bg={barBg}
+                attributes={selected ? TextAttributes.BOLD : undefined}
+              >
                 {' '}
                 {s.name}
               </text>
-              <text fg={theme.muted} attributes={TextAttributes.DIM}>
+              <text
+                fg={selected ? theme.text : theme.muted}
+                bg={barBg}
+                attributes={selected ? undefined : TextAttributes.DIM}
+                truncate
+              >
                 {' '}
                 — {truncate(s.description, 60)}
               </text>
@@ -205,18 +204,18 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose }: SkillsMod
         })}
       </box>
       {win.hiddenBelow > 0 ? (
-        <box style={{ flexDirection: 'row' }}>
+        <box style={{ flexDirection: 'row', paddingX: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
-            ··· {win.hiddenBelow} more below ···
+            {theme.glyphs.overflow}
           </text>
         </box>
       ) : null}
       {error ? (
-        <box style={{ flexDirection: 'row', marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
           <text fg={theme.error}>error: {error}</text>
         </box>
       ) : null}
-      <box style={{ flexDirection: 'row', marginTop: 1 }}>
+      <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
         <text fg={theme.muted} attributes={TextAttributes.DIM}>
           ↑↓ select · Space/Enter toggle · a enable all · d disable all · Esc/q close
         </text>

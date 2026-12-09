@@ -115,11 +115,12 @@ export function MenuFrame({
   );
 }
 
-function InlineMore({ width, text }: { width: number; text: string }) {
+function InlineMore({ width }: { width: number; text?: string }) {
+  // opencode's overflow cue is a single faint ellipsis row, not a counted label.
   return (
     <box style={{ flexDirection: 'row', width }}>
       <text fg={theme.muted} attributes={TextAttributes.DIM}>
-        {`  ··· ${text} ···`}
+        {`  ${theme.glyphs.overflow}`}
       </text>
     </box>
   );
@@ -139,6 +140,7 @@ export function MenuRow({
   icon,
   inline = false,
   width,
+  current = false,
 }: {
   selected: boolean;
   primary: string;
@@ -146,6 +148,8 @@ export function MenuRow({
   icon?: string;
   inline?: boolean;
   width?: number;
+  /** Marks the durable current value (renders a `▪` before the name). */
+  current?: boolean;
 }) {
   const { width: columns } = useTerminalDimensions();
   const w = width ?? columns;
@@ -167,11 +171,12 @@ export function MenuRow({
   const barBg = selected ? theme.selection : undefined;
 
   if (inline) {
-    // Flush full-width row; the box backgroundColor paints the whole bar
-    // (including the trailing gap), matching `bg` on each span keeps the
-    // characters on-bar. No caret — the bar alone marks the selection.
+    // opencode-style row: an edge-to-edge highlight (box backgroundColor paints
+    // the whole bar; matching `bg` on each span keeps the characters on-bar), a
+    // `┃` focus bar on the selected row, and an optional `▪` current marker.
     const nameFg = theme.text;
     const descFg = selected ? theme.text : theme.muted;
+    const lead = `${selected ? theme.glyphs.selbar : ' '} ${current ? theme.glyphs.current : ' '} `;
     return (
       <box
         style={{
@@ -181,13 +186,16 @@ export function MenuRow({
           backgroundColor: barBg,
         }}
       >
+        <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
+          {lead}
+        </text>
         <text
           fg={nameFg}
           bg={barBg}
           attributes={selected ? TextAttributes.BOLD : undefined}
           truncate={!secondary}
         >
-          {`  ${primaryCol}`}
+          {primaryCol}
         </text>
         {secondary ? (
           <text

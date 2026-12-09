@@ -8,12 +8,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- **opencode-style submenus** — the interactive pickers (`/provider`, `/model
-  list`, and any agent-posed choice) render through the same borderless,
-  full-width, left-anchored list as the command menu instead of a centered
-  bordered card: a subtle full-width highlight bar marks the selection, group
-  headers and badges/descriptions are kept, and the question/subtitle sit above
-  the list. Permission and confirmation dialogs stay centered.
+- **opencode "new designs" menu grammar everywhere** — the command menu, the
+  `@` file menu, every interactive picker (`/provider`, `/model list`, agent
+  choices) and the `/skills` toggle list now share one opencode-faithful look:
+  borderless, full-width, flush-left; the selected row carried by an
+  edge-to-edge highlight with a `┃` focus bar; a `▪` marker on the durable
+  current value (e.g. the active model/provider — the `· current` label
+  convention maps to it automatically); faint category headings; and a single
+  faint `…` overflow row instead of a counted "N more" label. Permission,
+  secret-input and the first-run onboarding dialogs stay centered.
 - **opencode-style command menu** — the `/` command and `@` file menus are now
   borderless, full-width lists flush to the left edge and anchored directly
   above the composer (no bordered card, header, or caret), exactly like

@@ -19,6 +19,12 @@ export interface Option {
    * never returned as a pick value.
    */
   disabled?: boolean;
+  /**
+   * Marks the durable current value (e.g. the active model/provider). Rendered
+   * with a `▪` marker so the picker shows where you already are, independent of
+   * the keyboard-focused row. Purely visual; never affects the returned value.
+   */
+  current?: boolean;
 }
 
 export interface Question {

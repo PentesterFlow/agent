@@ -128,7 +128,7 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
       {hiddenAbove > 0 ? (
         <box style={{ flexDirection: 'row', paddingX: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
-            ··· {hiddenAbove} more above ···
+            {`  ${theme.glyphs.overflow}`}
           </text>
         </box>
       ) : null}
@@ -139,6 +139,11 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           const selected = gi === idx;
           const group = showGroupAt(gi);
           const barBg = selected ? theme.selection : undefined;
+          // Treat the "… · current" label convention (used by the provider
+          // picker) as the durable-current row, rendered with a `▪` marker and
+          // the suffix stripped — the pick still returns the full label.
+          const isCurrent = o.current === true || /·\s*current\s*$/i.test(o.label);
+          const displayLabel = o.label.replace(/\s*·\s*current\s*$/i, '');
           return (
             <box key={`${gi}:${o.label}`} style={{ flexDirection: 'column' }}>
               {group ? (
@@ -151,12 +156,13 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
               {o.disabled ? (
                 <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
                   <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
-                    {`  ${o.label}`}
+                    {`     ${o.label}`}
                   </text>
                 </box>
               ) : (
-                // Full-width inline row: the box backgroundColor paints the whole
-                // selection bar; no caret — the bar alone marks the pick.
+                // Full-width inline row (opencode grammar): edge-to-edge
+                // highlight, a `┃` focus bar, and a `▪` marker on the current
+                // value — no caret.
                 <box
                   style={{
                     flexDirection: 'row',
@@ -165,13 +171,16 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
                     backgroundColor: barBg,
                   }}
                 >
+                  <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
+                    {`${selected ? theme.glyphs.selbar : ' '} ${isCurrent ? theme.glyphs.current : ' '} `}
+                  </text>
                   <text
                     fg={theme.text}
                     bg={barBg}
                     attributes={selected ? TextAttributes.BOLD : undefined}
                     truncate={false}
                   >
-                    {`  ${o.label}`}
+                    {displayLabel}
                   </text>
                   {o.badge && !compact ? (
                     <text
@@ -204,7 +213,7 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
       {hiddenBelow > 0 ? (
         <box style={{ flexDirection: 'row', paddingX: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
-            ··· {hiddenBelow} more below ···
+            {`  ${theme.glyphs.overflow}`}
           </text>
         </box>
       ) : null}

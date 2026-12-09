@@ -1061,6 +1061,7 @@ export function App({
             agent={agent}
             persistDisabledSkills={persistDisabledSkills}
             onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
+            width={chatWidth}
           />
         ) : state.pendingCockpit ? (
           <Cockpit

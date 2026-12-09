@@ -101,21 +101,22 @@ describe('SkillsModal rendering', () => {
     expect(frame).toContain('[on]');
   });
 
-  it('windows a long skill list and shows more-above/below cues', async () => {
+  it('windows a long skill list and shows overflow cues', async () => {
     const names = Array.from({ length: 20 }, (_, i) => `skill${String(i).padStart(2, '0')}`);
     const agent = makeAgentWithSkills(names);
     const setup = await renderModal(<SkillsModal agent={agent} onClose={vi.fn()} />);
     let frame = setup.captureCharFrame();
     expect(frame).toContain('20/20 enabled');
-    expect(frame).toContain('more below');
+    // opencode-style faint `…` overflow row instead of a counted label.
+    expect(frame).toContain('…');
     expect(frame).not.toContain('skill19'); // sorted alpha; last page has skill19
 
-    // Jump down past the first page so the "more above" cue appears.
+    // Jump down past the first page so the overflow cue stays present.
     for (let i = 0; i < 14; i += 1) {
       await pressAndFlush(setup, () => setup.mockInput.pressArrow('down'));
     }
     frame = setup.captureCharFrame();
-    expect(frame).toMatch(/more above/);
+    expect(frame).toContain('…');
   });
 });
 
