@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Interactive, filterable `/model` picker** — the model menu (and any picker
+  with more than a handful of options) is now live-searchable like opencode:
+  type to fuzzy-filter the list, with the query shown in the title row (`▌`
+  cursor), `↑↓` to move, Enter to select, and Esc to clear the filter before it
+  cancels. Short lists stay non-searchable and keep the 1-9 quick-jump. Opt in
+  or out explicitly with `Question.searchable`.
 - **`/cockpit` — security situational board** — an OpenCode-style overlay that
   snapshots the engagement at a glance: current target & scope, confirmed
   findings by severity, tested-surface coverage, and a short ranked list of

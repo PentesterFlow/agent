@@ -940,7 +940,10 @@ async function fetchAndPickModel(
           : merged.length === 0
             ? 'No catalog models — enter a custom id'
             : `${merged.length} available`,
-      footer: '↑↓ navigate · Enter select · Esc cancel',
+      footer: '↑↓ navigate · type to filter · Enter select · Esc cancel',
+      // Always interactive — the model list is long, so let the user type to
+      // filter it (opencode-style), not just arrow through pages.
+      searchable: true,
       options,
     },
     resolve: (picked) => {

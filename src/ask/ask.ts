@@ -37,6 +37,12 @@ export interface Question {
   options: Option[];
   /** Override the default footer keybinding hint. */
   footer?: string;
+  /**
+   * Force the opencode-style live filter on/off. When unset, the picker shows
+   * the filter automatically once it has more than a handful of selectable
+   * options (and hides it on short lists), matching opencode.
+   */
+  searchable?: boolean;
 }
 
 export interface AskPrompter {

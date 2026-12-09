@@ -151,3 +151,62 @@ describe('AskModal key handling', () => {
     expect(request.resolve).toHaveBeenCalledWith('Anthropic');
   });
 });
+
+describe('AskModal live filter (opencode-style)', () => {
+  const manyModels = [
+    'claude-opus-4-8',
+    'claude-sonnet-4',
+    'claude-haiku-4',
+    'gpt-4o',
+    'gpt-4o-mini',
+    'o3',
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'qwen3-14b',
+    'llama-3.3-70b',
+    'deepseek-v3',
+  ];
+  const modelReq = () =>
+    req(
+      manyModels.map((m) => opt(m)),
+      { searchable: true },
+    );
+
+  it('shows the filter affordance on a long/searchable list', async () => {
+    const setup = await renderModal(<AskModal req={modelReq()} />);
+    expect(setup.captureCharFrame()).toContain('type to filter');
+  });
+
+  it('types to filter the list and resolves the match', async () => {
+    const request = modelReq();
+    const setup = await renderModal(<AskModal req={request} />);
+    for (const ch of 'sonnet') {
+      await pressAndFlush(setup, () => setup.mockInput.typeText(ch));
+    }
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain('claude-sonnet-4');
+    expect(frame).not.toContain('gpt-4o');
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    expect(request.resolve).toHaveBeenCalledWith('claude-sonnet-4');
+  });
+
+  it('Escape clears a non-empty filter before cancelling', async () => {
+    const request = modelReq();
+    const setup = await renderModal(<AskModal req={request} />);
+    for (const ch of 'gpt') {
+      await pressAndFlush(setup, () => setup.mockInput.typeText(ch));
+    }
+    await pressEscapeAndWait(setup);
+    expect(request.reject).not.toHaveBeenCalled();
+    expect(setup.captureCharFrame()).toContain('claude-opus-4-8');
+  });
+
+  it('keeps short lists non-searchable (digit jump still works)', async () => {
+    const request = req([opt('A'), opt('B'), opt('C')]);
+    const setup = await renderModal(<AskModal req={request} />);
+    expect(setup.captureCharFrame()).not.toContain('type to filter');
+    await pressAndFlush(setup, () => setup.mockInput.pressKey('2'));
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    expect(request.resolve).toHaveBeenCalledWith('B');
+  });
+});
