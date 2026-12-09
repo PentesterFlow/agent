@@ -60,6 +60,14 @@ const Backend = z.enum([
   'novita',
   'lambda',
   'chutes',
+  'zai',
+  'sambanova',
+  'meta',
+  'stepfun',
+  'gmi',
+  'nanogpt',
+  'inception',
+  'vercel',
 ]);
 export type Backend = z.infer<typeof Backend>;
 
@@ -99,6 +107,14 @@ export const BACKENDS: readonly Exclude<Backend, ''>[] = [
   'novita',
   'lambda',
   'chutes',
+  'zai',
+  'sambanova',
+  'meta',
+  'stepfun',
+  'gmi',
+  'nanogpt',
+  'inception',
+  'vercel',
 ];
 
 const MCPServerConfig = z.object({

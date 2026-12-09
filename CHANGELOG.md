@@ -8,13 +8,17 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
-- **Six more OpenAI-compatible providers** — `huggingface` (Inference Providers
-  router), `siliconflow`, `nebius`, `novita`, `lambda`, and `chutes` join the
-  provider catalog, selectable via `/provider` → "More providers…". Each is a
-  Bearer-auth preset with a verified base URL and curated model list (live
-  `/models` still wins); keys read from their standard env vars
-  (`HF_TOKEN`, `SILICONFLOW_API_KEY`, `NEBIUS_API_KEY`, `NOVITA_API_KEY`,
-  `LAMBDA_API_KEY`, `CHUTES_API_KEY`).
+- **Fourteen more OpenAI-compatible providers** — `huggingface` (Inference
+  Providers router), `siliconflow`, `nebius`, `novita`, `lambda`, `chutes`,
+  `zai` (Zhipu GLM), `sambanova`, `meta` (Llama API), `stepfun`, `gmi`
+  (GMI Cloud), `nanogpt`, `inception` (Mercury dLLMs), and `vercel` (AI Gateway)
+  join the provider catalog, selectable via `/provider` → "More providers…".
+  Each is a Bearer-auth preset with a base URL verified against the provider's
+  current docs and a curated model list (live `/models` still wins); keys read
+  from their standard env vars (`HF_TOKEN`, `SILICONFLOW_API_KEY`,
+  `NEBIUS_API_KEY`, `NOVITA_API_KEY`, `LAMBDA_API_KEY`, `CHUTES_API_KEY`,
+  `ZAI_API_KEY`, `SAMBANOVA_API_KEY`, `LLAMA_API_KEY`, `STEP_API_KEY`,
+  `GMI_API_KEY`, `NANOGPT_API_KEY`, `INCEPTION_API_KEY`, `AI_GATEWAY_API_KEY`).
 - **OpenTUI-only terminal UI** — full-width chat, app-owned scroll,
   click-to-expand tool output and subagent progress, calm status chrome.
   Ink path and left sidebar removed.
