@@ -34,10 +34,12 @@ function nextSelectable(options: Option[], from: number, dir: 1 | -1): number {
   return from;
 }
 
-export function AskModal({ req }: { req: AskRequest }) {
+export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
   const { width: columns } = useTerminalDimensions();
   const options = req.question.options;
-  const boxWidth = Math.max(20, Math.min(columns - 2, 100));
+  // opencode-style submenu: a borderless, full-width list flush to the left
+  // edge (like the / command menu), not a centered card.
+  const w = Math.max(20, Math.min(columns, width ?? columns));
   const compact = columns < 64;
   const windowSize = compact ? 4 : WINDOW;
   const [idx, setIdx] = useState(() => firstSelectable(options));
@@ -100,22 +102,11 @@ export function AskModal({ req }: { req: AskRequest }) {
   };
 
   return (
-    <box
-      style={{
-        border: true,
-        borderStyle: 'rounded',
-        borderColor: theme.border.focus,
-        flexDirection: 'column',
-        alignSelf: 'center',
-        width: boxWidth,
-        paddingX: 2,
-        paddingY: 1,
-      }}
-    >
-      <box style={{ flexDirection: 'column' }}>
+    <box style={{ flexDirection: 'column', width: w }}>
+      <box style={{ flexDirection: 'column', paddingX: 1 }}>
         {req.question.header ? (
           <box style={{ flexDirection: 'row' }}>
-            <text fg={theme.focus} attributes={TextAttributes.BOLD}>
+            <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
               {req.question.header.toUpperCase()}
             </text>
           </box>
@@ -135,50 +126,57 @@ export function AskModal({ req }: { req: AskRequest }) {
       </box>
 
       {hiddenAbove > 0 ? (
-        <box style={{ flexDirection: 'row', marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', paddingX: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             ··· {hiddenAbove} more above ···
           </text>
         </box>
-      ) : (
-        <box style={{ marginTop: compact ? 0 : 1 }} />
-      )}
+      ) : null}
 
       <box style={{ flexDirection: 'column' }}>
         {visible.map((o, vi) => {
           const gi = windowStart + vi;
           const selected = gi === idx;
           const group = showGroupAt(gi);
+          const barBg = selected ? theme.selection : undefined;
           return (
             <box key={`${gi}:${o.label}`} style={{ flexDirection: 'column' }}>
               {group ? (
-                <box
-                  style={{ flexDirection: 'row', marginTop: vi === 0 && hiddenAbove === 0 ? 0 : 1 }}
-                >
+                <box style={{ flexDirection: 'row', paddingX: 1 }}>
                   <text fg={theme.brand} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
                     {group.toUpperCase()}
                   </text>
                 </box>
               ) : null}
               {o.disabled ? (
-                <box style={{ flexDirection: 'row' }}>
+                <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
                   <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
-                    {o.label}
+                    {`  ${o.label}`}
                   </text>
                 </box>
               ) : (
-                <box style={{ flexDirection: 'row', width: '100%', overflow: 'hidden' }}>
+                // Full-width inline row: the box backgroundColor paints the whole
+                // selection bar; no caret — the bar alone marks the pick.
+                <box
+                  style={{
+                    flexDirection: 'row',
+                    width: w,
+                    overflow: 'hidden',
+                    backgroundColor: barBg,
+                  }}
+                >
                   <text
-                    fg={selected ? theme.focus : theme.text}
+                    fg={theme.text}
+                    bg={barBg}
                     attributes={selected ? TextAttributes.BOLD : undefined}
                     truncate={false}
                   >
-                    {selected ? ` ${theme.glyphs.caret} ` : '   '}
-                    {o.label}
+                    {`  ${o.label}`}
                   </text>
                   {o.badge && !compact ? (
                     <text
-                      fg={selected ? theme.focus : theme.muted}
+                      fg={selected ? theme.text : theme.muted}
+                      bg={barBg}
                       attributes={selected ? undefined : TextAttributes.DIM}
                     >
                       {'  '}
@@ -186,7 +184,12 @@ export function AskModal({ req }: { req: AskRequest }) {
                     </text>
                   ) : null}
                   {o.description && !compact ? (
-                    <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
+                    <text
+                      fg={selected ? theme.text : theme.muted}
+                      bg={barBg}
+                      attributes={selected ? undefined : TextAttributes.DIM}
+                      truncate
+                    >
                       {'  '}
                       {o.description}
                     </text>
@@ -199,14 +202,14 @@ export function AskModal({ req }: { req: AskRequest }) {
       </box>
 
       {hiddenBelow > 0 ? (
-        <box style={{ flexDirection: 'row', marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', paddingX: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             ··· {hiddenBelow} more below ···
           </text>
         </box>
       ) : null}
 
-      <box style={{ flexDirection: 'row', marginTop: compact ? 0 : 1 }}>
+      <box style={{ flexDirection: 'row', paddingX: 1, marginTop: compact ? 0 : 1 }}>
         <text fg={theme.muted} attributes={TextAttributes.DIM}>
           {compact ? '↑↓ navigate · Enter select · Esc cancel' : footer}
         </text>

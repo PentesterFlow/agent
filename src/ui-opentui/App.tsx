@@ -1048,7 +1048,7 @@ export function App({
         {secretInput ? (
           <SecretInputModal req={secretInput} />
         ) : state.pendingAsk ? (
-          <AskModal req={state.pendingAsk} />
+          <AskModal req={state.pendingAsk} width={chatWidth} />
         ) : state.pendingPerm ? (
           <PermissionModal
             req={state.pendingPerm}
