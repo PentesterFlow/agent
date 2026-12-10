@@ -218,6 +218,9 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           // the suffix stripped — the pick still returns the full label.
           const isCurrent = o.current === true || /·\s*current\s*$/i.test(o.label);
           const displayLabel = o.label.replace(/\s*·\s*current\s*$/i, '');
+          // A single faint tag, floated to the row's right edge (opencode grammar):
+          // prefer an explicit description, else the badge.
+          const rightMeta = o.description || o.badge;
           return (
             <box key={`${gi}:${o.label}`} style={{ flexDirection: 'column' }}>
               {group ? (
@@ -248,33 +251,26 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
                   <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
                     {`${selected ? theme.glyphs.selbar : ' '} ${isCurrent ? theme.glyphs.current : ' '} `}
                   </text>
-                  <text
-                    fg={theme.text}
-                    bg={barBg}
-                    attributes={selected ? TextAttributes.BOLD : undefined}
-                    truncate={false}
-                  >
-                    {displayLabel}
-                  </text>
-                  {o.badge && !compact ? (
+                  <box style={{ flexGrow: 1, minWidth: 0, flexDirection: 'row' }}>
                     <text
-                      fg={selected ? theme.text : theme.muted}
+                      fg={theme.text}
                       bg={barBg}
-                      attributes={selected ? undefined : TextAttributes.DIM}
-                    >
-                      {'  '}
-                      {o.badge}
-                    </text>
-                  ) : null}
-                  {o.description && !compact ? (
-                    <text
-                      fg={selected ? theme.text : theme.muted}
-                      bg={barBg}
-                      attributes={selected ? undefined : TextAttributes.DIM}
+                      attributes={selected ? TextAttributes.BOLD : undefined}
                       truncate
                     >
+                      {displayLabel}
+                    </text>
+                  </box>
+                  {/* opencode floats a single faint tag to the right edge of the
+                      row, rather than jamming it next to the name. */}
+                  {rightMeta && !compact ? (
+                    <text
+                      fg={selected ? theme.text : theme.muted}
+                      bg={barBg}
+                      attributes={selected ? undefined : TextAttributes.DIM}
+                    >
+                      {rightMeta}
                       {'  '}
-                      {o.description}
                     </text>
                   ) : null}
                 </box>

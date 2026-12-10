@@ -12,24 +12,14 @@ import {
 } from '../../llm/providerRegistry.js';
 import {
   ANTHROPIC_DEFAULT_BASE_URL,
-  ANTHROPIC_RECOMMENDED_MODELS,
   DAHL_DEFAULT_BASE_URL,
-  DAHL_MODELS,
   DEEPSEEK_DEFAULT_BASE_URL,
-  DEEPSEEK_MODELS,
-  GEMINI_CHEAP_MODELS,
   GEMINI_DEFAULT_BASE_URL,
-  GEMINI_RECOMMENDED_MODELS,
   GROQ_DEFAULT_BASE_URL,
-  GROQ_MODELS,
   KIMI_DEFAULT_BASE_URL,
-  KIMI_MODELS,
   NARAYA_DEFAULT_BASE_URL,
-  NARAYA_MODELS,
   OPENAI_DEFAULT_BASE_URL,
-  OPENAI_RECOMMENDED_MODELS,
   OPENROUTER_DEFAULT_BASE_URL,
-  OPENROUTER_RECOMMENDED_MODELS,
 } from '../../llm/providers.js';
 import { apply as redact } from '../../redact/redact.js';
 import type { ApplyProvider } from '../appTypes.js';
@@ -896,20 +886,20 @@ async function fetchAndPickModel(
   const overflow = merged.length - shown.length;
   const options = [
     ...shown.map((m) => {
-      const desc = modelDescription(backend, m, currentModel, remembered);
       const isCurrent = currentModel === m;
+      // opencode keeps rows clean: just the model id, with the current one marked
+      // by the gutter `▪` (no "Active" word) and a single faint right-aligned tag
+      // for remembered customs — not a verbose per-row scheme description.
       return {
         group: 'Models',
         label: withCurrent(m, isCurrent),
-        badge: isCurrent ? 'Active' : remembered.includes(m) ? 'Custom' : undefined,
-        description: desc && !isCurrent ? desc : undefined,
+        badge: !isCurrent && remembered.includes(m) ? 'custom' : undefined,
       };
     }),
     {
       group: 'Custom',
       label: CUSTOM_MODEL_OPTION,
-      badge: 'Custom',
-      description: 'fine-tune · dated snapshot · proxy rename',
+      description: 'enter any id · fine-tune · snapshot',
     },
   ];
   if (shown.length === 0 && !opts?.promptSecret) {
@@ -1125,31 +1115,4 @@ function resolveProviderBaseURL(
   };
   const def = defaults[backend] ?? '';
   return config.backend === backend ? config.baseURL || def : def;
-}
-
-function modelDescription(
-  backend: Backend,
-  model: string,
-  currentModel: string | undefined,
-  customModels: string[] = [],
-): string | undefined {
-  const parts: string[] = [];
-  if (currentModel && model === currentModel) parts.push('current / used before');
-  if (customModels.includes(model) && model !== currentModel) parts.push('custom / remembered');
-  if (backend === 'openai' && OPENAI_RECOMMENDED_MODELS.includes(model)) parts.push('OpenAI');
-  if (backend === 'kimi' && KIMI_MODELS.includes(model)) parts.push('Kimi/Moonshot');
-  if (backend === 'groq' && GROQ_MODELS.includes(model)) parts.push('Groq');
-  if (backend === 'openrouter' && OPENROUTER_RECOMMENDED_MODELS.includes(model)) {
-    parts.push('OpenRouter router');
-  }
-  if (backend === 'deepseek' && DEEPSEEK_MODELS.includes(model)) parts.push('DeepSeek');
-  if (backend === 'naraya' && NARAYA_MODELS.includes(model)) parts.push('Naraya');
-  if (backend === 'dahl' && DAHL_MODELS.includes(model)) parts.push('Dahl');
-  if (backend === 'gemini') {
-    if (GEMINI_CHEAP_MODELS.includes(model)) parts.push('cheap cost');
-    else if (GEMINI_RECOMMENDED_MODELS.includes(model)) parts.push('best fit');
-  }
-  if (backend === 'anthropic' && ANTHROPIC_RECOMMENDED_MODELS.includes(model)) parts.push('Claude');
-  if (backend === 'openai-compat') parts.push('OpenAI scheme');
-  return parts.length > 0 ? parts.join(' · ') : undefined;
 }

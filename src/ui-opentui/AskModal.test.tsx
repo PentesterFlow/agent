@@ -76,15 +76,21 @@ describe('AskModal rendering', () => {
     expect(frame).toContain('Anthropic');
   });
 
-  it('renders badge and description text', async () => {
+  it('floats a single right-aligned tag, preferring description over badge', async () => {
+    // opencode grammar: one faint tag at the row's right edge, not both jammed
+    // next to the label. Description wins when both are present.
     const setup = await renderModal(
       <AskModal
         req={req([opt('Groq', { badge: 'fast', description: 'hosted, needs API key' })])}
       />,
     );
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('fast');
     expect(frame).toContain('hosted, needs API key');
+  });
+
+  it('falls back to the badge when there is no description', async () => {
+    const setup = await renderModal(<AskModal req={req([opt('Groq', { badge: 'custom' })])} />);
+    expect(setup.captureCharFrame()).toContain('custom');
   });
 
   it('renders a group header once per group', async () => {
