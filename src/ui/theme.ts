@@ -22,6 +22,9 @@ export const theme = {
   text: '#FFFFFF' as const,
   /** Secondary / dim copy. */
   muted: '#A0A0A0' as const,
+  /** Selected-row highlight bar (opencode-style menus): a subtle warm elevation
+   *  over the terminal background, readable with bright text on top. */
+  selection: '#3a3531' as const,
   success: 'green' as const,
   warning: 'yellow' as const,
   error: 'red' as const,
@@ -37,8 +40,14 @@ export const theme = {
   glyphs: {
     /** Brand mark on the home banner (Grok uses diamond-ish marks). */
     brand: '◆',
-    /** Selected row caret in menus. */
+    /** Selected row caret in menus (bordered panels). */
     caret: '›',
+    /** Focus bar on the selected row of an opencode-style inline menu. */
+    selbar: '┃',
+    /** Marks the durable current value in a picker (active model/skill). */
+    current: '▪',
+    /** Faint "more below/above" overflow row in an inline menu. */
+    overflow: '…',
     /** User prompt prefix. */
     prompt: '❯',
     /** End-of-line cursor. */

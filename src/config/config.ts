@@ -53,6 +53,21 @@ const Backend = z.enum([
   'kilo',
   'llmgateway',
   'opencode',
+  // OpenAI-compatible inference clouds (Bearer auth, fixed base URL)
+  'huggingface',
+  'siliconflow',
+  'nebius',
+  'novita',
+  'lambda',
+  'chutes',
+  'zai',
+  'sambanova',
+  'meta',
+  'stepfun',
+  'gmi',
+  'nanogpt',
+  'inception',
+  'vercel',
 ]);
 export type Backend = z.infer<typeof Backend>;
 
@@ -86,6 +101,20 @@ export const BACKENDS: readonly Exclude<Backend, ''>[] = [
   'kilo',
   'llmgateway',
   'opencode',
+  'huggingface',
+  'siliconflow',
+  'nebius',
+  'novita',
+  'lambda',
+  'chutes',
+  'zai',
+  'sambanova',
+  'meta',
+  'stepfun',
+  'gmi',
+  'nanogpt',
+  'inception',
+  'vercel',
 ];
 
 const MCPServerConfig = z.object({

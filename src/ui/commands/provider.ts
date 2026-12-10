@@ -12,24 +12,14 @@ import {
 } from '../../llm/providerRegistry.js';
 import {
   ANTHROPIC_DEFAULT_BASE_URL,
-  ANTHROPIC_RECOMMENDED_MODELS,
   DAHL_DEFAULT_BASE_URL,
-  DAHL_MODELS,
   DEEPSEEK_DEFAULT_BASE_URL,
-  DEEPSEEK_MODELS,
-  GEMINI_CHEAP_MODELS,
   GEMINI_DEFAULT_BASE_URL,
-  GEMINI_RECOMMENDED_MODELS,
   GROQ_DEFAULT_BASE_URL,
-  GROQ_MODELS,
   KIMI_DEFAULT_BASE_URL,
-  KIMI_MODELS,
   NARAYA_DEFAULT_BASE_URL,
-  NARAYA_MODELS,
   OPENAI_DEFAULT_BASE_URL,
-  OPENAI_RECOMMENDED_MODELS,
   OPENROUTER_DEFAULT_BASE_URL,
-  OPENROUTER_RECOMMENDED_MODELS,
 } from '../../llm/providers.js';
 import { apply as redact } from '../../redact/redact.js';
 import type { ApplyProvider } from '../appTypes.js';
@@ -40,6 +30,9 @@ import type { SlashContext } from './context.js';
 
 /** Sentinel option label for free-form model id entry in the picker. */
 export const CUSTOM_MODEL_OPTION = '✦ Enter custom model id…';
+/** Sentinel labels for setting up a custom gateway from inside the model picker. */
+const SETUP_OPENAI_SCHEME_OPTION = '✦ Set up an OpenAI-scheme model…';
+const SETUP_ANTHROPIC_SCHEME_OPTION = '✦ Set up an Anthropic-scheme model…';
 const CUSTOM_OPENAI_SCHEME = 'Custom OpenAI scheme';
 const CUSTOM_ANTHROPIC_SCHEME = 'Custom Anthropic scheme';
 let modelLoadGeneration = 0;
@@ -51,23 +44,16 @@ export function handleProvider(ctx: SlashContext): void {
 export function handleModel(ctx: SlashContext): void {
   const { agent, rest, dispatch, readConfig, applyProvider, promptSecret } = ctx;
   const m = rest.join(' ').trim();
-  if (!m) {
-    const cur = readConfig();
-    dispatch({
-      type: 'append',
-      entry: {
-        kind: 'system',
-        text: `current model: ${cur.model || '(unset)'}\nusage: /model <id>  ·  /model list  ·  /model custom  ·  or run /provider for an interactive picker\ncustom ids are always allowed (fine-tunes, dated snapshots, proxy renames)`,
-      },
-    });
-    return;
-  }
   const cur = readConfig();
-  if (m.toLowerCase() === 'list' || m.toLowerCase() === 'ls') {
+  // Bare `/model` (and the explicit `list`/`ls`) open the interactive picker:
+  // browse the catalog, filter by typing, select, or pick "Enter custom model
+  // id…" to type a custom/fine-tune id. `/model <id>` stays as a direct shortcut.
+  if (!m || m.toLowerCase() === 'list' || m.toLowerCase() === 'ls') {
     void fetchAndPickModel(cur.backend, cur.baseURL, cur.apiKey, dispatch, applyProvider, {
       currentModel: cur.model || agent.client.model(),
       customModels: cur.customModels,
       promptSecret,
+      config: cur,
       successText: (picked) => `model set to ${picked}`,
     });
     return;
@@ -244,7 +230,8 @@ function openProviderPicker(
       header: 'Provider',
       question: 'Select an LLM provider for this session',
       subtitle: `Active  ${activeName}  ·  ${activeModel}`,
-      footer: '↑↓ navigate · 1-9 jump · Enter select · Esc cancel',
+      searchPlaceholder: `Search providers · active ${activeName}`,
+      footer: '↑↓ navigate · type to filter · Enter select · Esc cancel',
       options: [
         // —— Local ————————————————————————————————————————————————
         {
@@ -856,6 +843,9 @@ async function fetchAndPickModel(
     customModels?: string[];
     promptSecret?: (req: Omit<SecretInputRequest, 'resolve' | 'reject'>) => Promise<string>;
     successText?: (picked: string) => string;
+    /** Current config — enables the "set up an OpenAI/Anthropic-scheme model"
+     *  options (base URL + key + model wizard) from inside the picker. */
+    config?: ConfigView;
   },
 ): Promise<void> {
   const generation = ++modelLoadGeneration;
@@ -904,21 +894,37 @@ async function fetchAndPickModel(
   const overflow = merged.length - shown.length;
   const options = [
     ...shown.map((m) => {
-      const desc = modelDescription(backend, m, currentModel, remembered);
       const isCurrent = currentModel === m;
+      // opencode keeps rows clean: just the model id, with the current one marked
+      // by the gutter `▪` (no "Active" word) and a single faint right-aligned tag
+      // for remembered customs — not a verbose per-row scheme description.
       return {
         group: 'Models',
         label: withCurrent(m, isCurrent),
-        badge: isCurrent ? 'Active' : remembered.includes(m) ? 'Custom' : undefined,
-        description: desc && !isCurrent ? desc : undefined,
+        badge: !isCurrent && remembered.includes(m) ? 'custom' : undefined,
       };
     }),
     {
       group: 'Custom',
       label: CUSTOM_MODEL_OPTION,
-      badge: 'Custom',
-      description: 'fine-tune · dated snapshot · proxy rename',
+      description: 'enter any id · fine-tune · snapshot',
     },
+    // Set up a whole new gateway (base URL + key + model) without leaving the
+    // model menu. Needs a secret prompt and the current config.
+    ...(opts?.promptSecret && opts?.config
+      ? [
+          {
+            group: 'Custom',
+            label: SETUP_OPENAI_SCHEME_OPTION,
+            description: 'Bearer · /chat/completions',
+          },
+          {
+            group: 'Custom',
+            label: SETUP_ANTHROPIC_SCHEME_OPTION,
+            description: 'x-api-key · /messages',
+          },
+        ]
+      : []),
   ];
   if (shown.length === 0 && !opts?.promptSecret) {
     dispatch({
@@ -932,20 +938,31 @@ async function fetchAndPickModel(
   }
   const req: AskRequest = {
     question: {
+      // opencode's model dialog is a search-first bordered card: the header and
+      // subtitle are elided in favour of the search box, so we keep them only as
+      // a fallback for non-searchable renderers.
       header: 'Model',
       question: `Select a model · ${backendLabel(backend)}`,
-      subtitle:
+      searchPlaceholder: `Search models · ${backendLabel(backend)}`,
+      footer:
         overflow > 0
-          ? `Showing ${shown.length} of ${merged.length} · type /model <id> for unlisted`
-          : merged.length === 0
-            ? 'No catalog models — enter a custom id'
-            : `${merged.length} available`,
-      footer: '↑↓ navigate · Enter select · Esc cancel',
+          ? `↑↓ navigate · Enter select · ${merged.length} models · /model <id> for unlisted`
+          : '↑↓ navigate · type to filter · Enter select · Esc cancel',
+      // Always interactive — the model list is long, so let the user type to
+      // filter it (opencode-style), not just arrow through pages.
+      searchable: true,
       options,
     },
     resolve: (picked) => {
       dispatch({ type: 'set-ask', req: null });
       const modelId = picked.replace(/\s*·\s*current\s*$/i, '').trim();
+      // Set up a new OpenAI/Anthropic-scheme gateway (base URL + key + model).
+      if (modelId === SETUP_OPENAI_SCHEME_OPTION || modelId === SETUP_ANTHROPIC_SCHEME_OPTION) {
+        if (!opts?.promptSecret || !opts?.config) return;
+        const scheme = modelId === SETUP_ANTHROPIC_SCHEME_OPTION ? 'anthropic' : 'openai';
+        void setupCustomScheme(scheme, dispatch, applyProvider, opts.promptSecret, opts.config);
+        return;
+      }
       if (modelId === CUSTOM_MODEL_OPTION || modelId.startsWith('✦')) {
         if (!opts?.promptSecret) {
           dispatch({
@@ -1130,31 +1147,4 @@ function resolveProviderBaseURL(
   };
   const def = defaults[backend] ?? '';
   return config.backend === backend ? config.baseURL || def : def;
-}
-
-function modelDescription(
-  backend: Backend,
-  model: string,
-  currentModel: string | undefined,
-  customModels: string[] = [],
-): string | undefined {
-  const parts: string[] = [];
-  if (currentModel && model === currentModel) parts.push('current / used before');
-  if (customModels.includes(model) && model !== currentModel) parts.push('custom / remembered');
-  if (backend === 'openai' && OPENAI_RECOMMENDED_MODELS.includes(model)) parts.push('OpenAI');
-  if (backend === 'kimi' && KIMI_MODELS.includes(model)) parts.push('Kimi/Moonshot');
-  if (backend === 'groq' && GROQ_MODELS.includes(model)) parts.push('Groq');
-  if (backend === 'openrouter' && OPENROUTER_RECOMMENDED_MODELS.includes(model)) {
-    parts.push('OpenRouter router');
-  }
-  if (backend === 'deepseek' && DEEPSEEK_MODELS.includes(model)) parts.push('DeepSeek');
-  if (backend === 'naraya' && NARAYA_MODELS.includes(model)) parts.push('Naraya');
-  if (backend === 'dahl' && DAHL_MODELS.includes(model)) parts.push('Dahl');
-  if (backend === 'gemini') {
-    if (GEMINI_CHEAP_MODELS.includes(model)) parts.push('cheap cost');
-    else if (GEMINI_RECOMMENDED_MODELS.includes(model)) parts.push('best fit');
-  }
-  if (backend === 'anthropic' && ANTHROPIC_RECOMMENDED_MODELS.includes(model)) parts.push('Claude');
-  if (backend === 'openai-compat') parts.push('OpenAI scheme');
-  return parts.length > 0 ? parts.join(' · ') : undefined;
 }

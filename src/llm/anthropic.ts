@@ -12,7 +12,7 @@
 // tool_calls array, max_tokens is mandatory, and auth is the x-api-key header
 // plus a required anthropic-version header.
 
-import type { Client, Pinger } from './client.js';
+import type { Client, Pinger, StreamingClient } from './client.js';
 import { type BackendError, classifyBackend, parseRetryAfter } from './errors.js';
 import {
   ANTHROPIC_DEFAULT_MAX_TOKENS,
@@ -20,7 +20,15 @@ import {
   anthropicAcceptsTemperature,
 } from './providers.js';
 import { type RetryInfo, withRetry } from './retry.js';
-import type { ChatRequest, ChatResponse, FinishReason, Message, ToolSpec, Usage } from './types.js';
+import type {
+  ChatRequest,
+  ChatResponse,
+  FinishReason,
+  Message,
+  ToolCall,
+  ToolSpec,
+  Usage,
+} from './types.js';
 
 /** Annotate a backend error with the server's Retry-After so withRetry can
  *  honor it instead of its computed backoff. */
@@ -30,10 +38,18 @@ function withRetryAfter(err: BackendError, resp: Response): BackendError {
   return err;
 }
 
+type CacheControl = { type: 'ephemeral' };
+
 type ContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: string };
+  | { type: 'text'; text: string; cache_control?: CacheControl }
+  | {
+      type: 'tool_use';
+      id: string;
+      name: string;
+      input: Record<string, unknown>;
+      cache_control?: CacheControl;
+    }
+  | { type: 'tool_result'; tool_use_id: string; content: string; cache_control?: CacheControl };
 
 interface AnthropicResponse {
   content?: Array<{
@@ -52,9 +68,22 @@ interface AnthropicResponse {
   };
 }
 
+/** One decoded Anthropic SSE event payload (the JSON after a `data:` line). The
+ *  `type` field discriminates; every other field is event-specific and optional
+ *  so a single shape covers message_start / content_block_* / message_delta. */
+interface AnthropicStreamEvent {
+  type?: string;
+  message?: { usage?: { input_tokens?: number; cache_read_input_tokens?: number } };
+  index?: number;
+  content_block?: { type?: string; id?: string; name?: string };
+  delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string };
+  usage?: { output_tokens?: number };
+  error?: { message?: string };
+}
+
 const CHAT_TIMEOUT_MS = 10 * 60 * 1000;
 
-export class AnthropicClient implements Client, Pinger {
+export class AnthropicClient implements Client, StreamingClient, Pinger {
   readonly baseURL: string;
   readonly apiKey: string;
   readonly modelID: string;
@@ -178,6 +207,196 @@ export class AnthropicClient implements Client, Pinger {
       dispose();
     }
   }
+
+  async chatStream(
+    req: ChatRequest,
+    onDelta: (delta: string) => void,
+    signal?: AbortSignal,
+    onRetry?: (info: RetryInfo) => void,
+  ): Promise<ChatResponse> {
+    const model = req.model || this.modelID;
+    // Retry only the connection setup: a transient 429/5xx surfaces before any
+    // delta is emitted, so re-running openStream can't double-emit tokens. Once
+    // the 200 stream is flowing, a mid-stream failure is NOT retried.
+    const { resp, dispose } = await withRetry(() => this.openStream(req, model, signal), {
+      signal,
+      onRetry,
+    });
+    if (!resp.body) {
+      dispose();
+      throw new Error('anthropic: empty stream body');
+    }
+
+    // Join visible text once at the end (avoids O(n²) concat). Tool calls stream
+    // as a content block whose id/name arrive in content_block_start and whose
+    // JSON arguments accumulate across input_json_delta events.
+    const chunks: string[] = [];
+    const parts = new Map<number, { id: string; name: string; args: string }>();
+    let finish = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let cachedInputTokens = 0;
+
+    try {
+      for await (const line of iterSSE(resp.body)) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data) continue;
+        let ev: AnthropicStreamEvent;
+        try {
+          ev = JSON.parse(data) as AnthropicStreamEvent;
+        } catch {
+          continue;
+        }
+        switch (ev.type) {
+          case 'message_start': {
+            const u = ev.message?.usage;
+            if (u) {
+              inputTokens = u.input_tokens ?? 0;
+              cachedInputTokens = u.cache_read_input_tokens ?? 0;
+            }
+            break;
+          }
+          case 'content_block_start': {
+            if (ev.content_block?.type === 'tool_use' && typeof ev.index === 'number') {
+              parts.set(ev.index, {
+                id: ev.content_block.id ?? '',
+                name: ev.content_block.name ?? '',
+                args: '',
+              });
+            }
+            break;
+          }
+          case 'content_block_delta': {
+            const d = ev.delta;
+            if (d?.type === 'text_delta' && d.text) {
+              onDelta(d.text);
+              chunks.push(d.text);
+            } else if (d?.type === 'input_json_delta' && typeof ev.index === 'number') {
+              const p = parts.get(ev.index);
+              if (p && d.partial_json) p.args += d.partial_json;
+            }
+            break;
+          }
+          case 'message_delta': {
+            if (ev.delta?.stop_reason) finish = ev.delta.stop_reason;
+            if (ev.usage?.output_tokens !== undefined) outputTokens = ev.usage.output_tokens;
+            break;
+          }
+          case 'error':
+            throw classifyBackend(
+              'anthropic',
+              null,
+              200,
+              ev.error?.message ?? 'anthropic stream error',
+            );
+          default:
+            // ping, content_block_stop, message_stop — nothing to accumulate.
+            break;
+        }
+      }
+    } finally {
+      dispose();
+    }
+
+    const msg: Message = { role: 'assistant', content: chunks.join('') };
+    const indexes = Array.from(parts.keys()).sort((a, b) => a - b);
+    if (indexes.length > 0) {
+      msg.toolCalls = indexes.map<ToolCall>((i) => {
+        const p = parts.get(i);
+        if (!p) throw new Error('unreachable');
+        return {
+          id: p.id,
+          type: 'function',
+          function: { name: p.name, arguments: p.args || '{}' },
+        };
+      });
+    }
+    return {
+      message: msg,
+      finishReason: mapFinishReason(finish),
+      usage: { inputTokens, outputTokens, cachedInputTokens },
+    };
+  }
+
+  /** Open the streaming SSE response and return the live 200 paired with a
+   *  `dispose` that cancels its timeout, or throw a (retry-annotated)
+   *  BackendError. Extracted so withRetry can re-attempt the connection without
+   *  re-entering the consume loop; on success the caller owns `dispose`. */
+  private async openStream(
+    req: ChatRequest,
+    model: string,
+    signal?: AbortSignal,
+  ): Promise<{ resp: Response; dispose: () => void }> {
+    const body = encodeRequest(req, model, {
+      temperature: this.temperature,
+      maxTokens: this.maxTokens,
+    });
+    body.stream = true;
+    const { signal: combinedSignal, dispose } = withTimeout(signal, CHAT_TIMEOUT_MS);
+    try {
+      let resp: Response;
+      try {
+        resp = await fetch(`${this.baseURL}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': this.apiKey,
+            'anthropic-version': ANTHROPIC_VERSION,
+            Accept: 'text/event-stream',
+          },
+          body: JSON.stringify(body),
+          signal: combinedSignal,
+        });
+      } catch (err) {
+        throw classifyBackend('anthropic', err, 0, undefined);
+      }
+      if (resp.status !== 200) {
+        const raw = await resp.text();
+        throw withRetryAfter(classifyBackend('anthropic', null, resp.status, raw), resp);
+      }
+      return { resp, dispose };
+    } catch (err) {
+      // Failed attempt: clear its timer now so a retry doesn't leak it.
+      dispose();
+      throw err;
+    }
+  }
+}
+
+/**
+ * Decode a byte stream into SSE-style logical lines, splitting on `\n`. Yields
+ * each non-empty line so the caller can inspect the `data:` prefix. A broken or
+ * malicious proxy streaming a huge payload with no newline would otherwise grow
+ * `buffer` without bound, so it is capped.
+ */
+const MAX_SSE_LINE_BYTES = 8 * 1024 * 1024;
+
+async function* iterSSE(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx = buffer.indexOf('\n');
+      while (idx >= 0) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '');
+        buffer = buffer.slice(idx + 1);
+        if (line) yield line;
+        idx = buffer.indexOf('\n');
+      }
+      if (buffer.length > MAX_SSE_LINE_BYTES) {
+        throw new Error(`SSE stream: line exceeded ${MAX_SSE_LINE_BYTES} bytes with no newline`);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.length > 0) yield buffer.replace(/\r$/, '');
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
 }
 
 function toUsage(u: AnthropicResponse['usage']): Usage | undefined {
@@ -271,6 +490,19 @@ function encodeRequest(
     };
     body.tools = tools;
   }
+  // Cache the conversation prefix too, not only system + tools. In a long
+  // agent loop the history — many large tool_result blocks — is re-sent every
+  // turn and, without a breakpoint here, billed as full input tokens each
+  // time even though all but the newest turn is byte-identical to the last
+  // request. Marking the final content block makes the whole prior
+  // conversation a cacheable prefix. The breakpoint is *rolling*: it moves to
+  // the new last block every turn, and Anthropic's longest-prefix cache
+  // matching turns everything up to the previous turn's breakpoint into a
+  // cache read, writing only the newly-appended delta. Cache reads are matched
+  // by prefix regardless of where past breakpoints sat, so one rolling marker
+  // is enough. This is the 3rd breakpoint (system + last tool are the other
+  // two); the API allows up to 4.
+  markLastBlockCacheable(messages);
   // Only send temperature to models that accept it — opus-4-7/4-8 (and the
   // Fable/Mythos 5 family) 400 on any sampling parameter.
   if (genOpts.temperature !== undefined && anthropicAcceptsTemperature(model)) {
@@ -299,6 +531,18 @@ function mergeAdjacentSameRole(
     }
   }
   return out;
+}
+
+/** Add an ephemeral cache breakpoint to the last content block of the last
+ *  message, so the conversation history becomes a cacheable prefix. No-op on an
+ *  empty history (nothing to cache) — small prefixes below the backend's
+ *  minimum cacheable size are simply not cached by the API, at no cost. */
+function markLastBlockCacheable(
+  messages: Array<{ role: 'user' | 'assistant'; content: ContentBlock[] }>,
+): void {
+  const lastMsg = messages[messages.length - 1];
+  const lastBlock = lastMsg?.content[lastMsg.content.length - 1];
+  if (lastBlock) lastBlock.cache_control = { type: 'ephemeral' };
 }
 
 function encodeMessage(m: Message): { role: 'user' | 'assistant'; content: ContentBlock[] } | null {

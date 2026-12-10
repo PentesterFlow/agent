@@ -61,6 +61,7 @@ import { handleSlash } from '../ui/commands/index.js';
 import { filterSlash } from '../ui/slashItems.js';
 import type { TranscriptEntry, TranscriptFilter } from '../ui/state.js';
 import { initialState, reducer } from '../ui/state.js';
+import { theme } from '../ui/theme.js';
 import { usePing } from '../ui/usePing.js';
 import {
   expandPastedTextMarkers,
@@ -71,6 +72,7 @@ import {
 } from '../ui/useTextField.js';
 import { AskModal } from './AskModal.js';
 import { ChatPane } from './ChatPane.js';
+import { Cockpit } from './Cockpit.js';
 import { Input } from './Input.js';
 import { MentionMenu } from './MentionMenu.js';
 import { PermissionModal, computePermissionBudget } from './PermissionModal.js';
@@ -115,6 +117,7 @@ export function App({
   startBurpBridge,
   generateFindingsReport,
   listJobs,
+  cockpitData,
   resumeSummary,
   onExit,
 }: AppProps) {
@@ -169,7 +172,7 @@ export function App({
     (mode: 'ask' | 'auto-safe' | 'yolo') => {
       setPermissionMode?.(mode);
       setYolo?.(mode === 'yolo');
-      dispatch({ type: 'set-yolo', on: mode === 'yolo' });
+      dispatch({ type: 'set-perm-mode', mode });
     },
     [setPermissionMode, setYolo],
   );
@@ -461,6 +464,28 @@ export function App({
         return;
       }
 
+      // Intercept /cockpit here rather than threading cockpitData through the
+      // (already very wide) handleSlash signature: it opens a React overlay,
+      // which is App-local state anyway (same reasoning as the modal pickers).
+      if (/^\/cockpit(\s|$)/i.test(agentValue.trim())) {
+        if (cockpitData) {
+          cockpitData()
+            .then((m) => dispatch({ type: 'set-cockpit', model: m }))
+            .catch((err: unknown) =>
+              dispatch({
+                type: 'append',
+                entry: { kind: 'error', text: `cockpit failed: ${String(err)}` },
+              }),
+            );
+        } else {
+          dispatch({
+            type: 'append',
+            entry: { kind: 'error', text: 'cockpit unavailable (no engagement stores wired)' },
+          });
+        }
+        return;
+      }
+
       if (agentValue.startsWith('/')) {
         const handled = handleSlash(
           agent,
@@ -507,6 +532,7 @@ export function App({
       startBurpBridge,
       generateFindingsReport,
       listJobs,
+      cockpitData,
     ],
   );
 
@@ -520,10 +546,16 @@ export function App({
   const inputLines = Math.max(1, inputValue.split('\n').length);
   const extraInputLines = Math.max(0, inputLines - 1);
   const hasPerm = Boolean(state.pendingPerm);
-  const hasModal = Boolean(
-    secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills,
+  // Every menu submenu — the model/provider pickers (pendingAsk), the API-key
+  // prompt (secretInput), the skills toggle (pendingSkills) and the cockpit
+  // board (pendingCockpit) — floats as a centered overlay over the whole screen
+  // (see the absolute overlay below), so none of them reserve a bottom band or
+  // squeeze the chat pane. Only the runtime permission prompt is a footer modal.
+  const hasOverlayModal = Boolean(
+    secretInput || state.pendingAsk || state.pendingSkills || state.pendingCockpit,
   );
-  const hasMenu = !hasModal && (mentionMatches.length > 0 || slashMatches.length > 0);
+  const hasMenu =
+    !hasPerm && !hasOverlayModal && (mentionMatches.length > 0 || slashMatches.length > 0);
   const permLayout = hasPerm
     ? computePermissionBudget({
         terminalRows: rows,
@@ -537,8 +569,10 @@ export function App({
   const footerCeiling = Math.max(0, rows - bannerHeight - CHAT_MIN_HEIGHT);
   const footerRaw = hasPerm
     ? (permLayout?.footerHeight ?? FOOTER_MODAL)
-    : hasModal
-      ? FOOTER_MODAL
+    : hasOverlayModal
+      ? // Suppress the composer (its branch renders null) but keep the chat from
+        // expanding under the floating overlay — a thin reserved strip is enough.
+        CHAT_MIN_HEIGHT
       : hasMenu
         ? FOOTER_WITH_MENU
         : FOOTER_IDLE + extraInputLines;
@@ -617,7 +651,14 @@ export function App({
 
   // Bracketed paste (what macOS Terminal / iTerm emit for Cmd+V).
   usePaste((event) => {
-    if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+    if (
+      secretInput ||
+      state.pendingPerm ||
+      state.pendingAsk ||
+      state.pendingSkills ||
+      state.pendingCockpit
+    )
+      return;
     const pasted = decodePasteEvent(event.bytes);
     if (pasted) insertPastedText(pasted);
   });
@@ -645,7 +686,14 @@ export function App({
     }
 
     // 1. Modal overlays consume keys before us.
-    if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+    if (
+      secretInput ||
+      state.pendingPerm ||
+      state.pendingAsk ||
+      state.pendingSkills ||
+      state.pendingCockpit
+    )
+      return;
 
     // 2. Global chords (expand / copy / paste / filter).
     if (e.ctrl && e.name === 'o') {
@@ -952,7 +1000,14 @@ export function App({
       onMouseScroll={(e) => {
         // Root-level wheel so scrolling works over input/status too, not
         // only when the pointer is over the chat pane.
-        if (secretInput || state.pendingPerm || state.pendingAsk || state.pendingSkills) return;
+        if (
+          secretInput ||
+          state.pendingPerm ||
+          state.pendingAsk ||
+          state.pendingSkills ||
+          state.pendingCockpit
+        )
+          return;
         if (!e.scroll) return;
         const step = Math.max(1, e.scroll.delta ?? 1) * 3;
         if (e.scroll.direction === 'up') scrollBy(step);
@@ -986,30 +1041,27 @@ export function App({
           flexDirection: 'column',
           flexShrink: 0,
           flexGrow: 0,
-          height: hasModal || hasPerm ? footerReserved : undefined,
-          maxHeight: hasModal || hasPerm ? footerReserved : undefined,
+          height: hasPerm || hasOverlayModal ? footerReserved : undefined,
+          maxHeight: hasPerm || hasOverlayModal ? footerReserved : undefined,
           overflow: 'hidden',
           width: chatWidth,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        {secretInput ? (
-          <SecretInputModal req={secretInput} />
-        ) : state.pendingAsk ? (
-          <AskModal req={state.pendingAsk} />
-        ) : state.pendingPerm ? (
+        {/* Overlay submenus (secret input / pickers / skills / cockpit) render as
+            a centered overlay below; their branches here render nothing so the
+            composer stays hidden and keys reach the overlay. Only the runtime
+            permission prompt is a footer modal. */}
+        {secretInput ||
+        state.pendingAsk ||
+        state.pendingSkills ||
+        state.pendingCockpit ? null : state.pendingPerm ? (
           <PermissionModal
             req={state.pendingPerm}
             maxWidth={chatWidth}
             maxDetailLines={permDetailLines}
             maxHeight={footerReserved}
-          />
-        ) : state.pendingSkills ? (
-          <SkillsModal
-            agent={agent}
-            persistDisabledSkills={persistDisabledSkills}
-            onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
           />
         ) : (
           <box style={{ flexDirection: 'column' }}>
@@ -1018,9 +1070,10 @@ export function App({
                 cwd={mentionDirBase?.dir ?? ''}
                 candidates={mentionMatches}
                 selected={mentionIdx}
+                width={chatWidth}
               />
             ) : slashMatches.length > 0 ? (
-              <SlashMenu items={slashMatches} selected={slashIdx} />
+              <SlashMenu items={slashMatches} selected={slashIdx} width={chatWidth} />
             ) : null}
             {/* Status (Writing / Thinking / Ready) sits ABOVE the prompt box. */}
             <StatusBar
@@ -1028,6 +1081,7 @@ export function App({
               apiReady={state.apiReady}
               activeSkill={state.activeSkill}
               yolo={state.yolo}
+              mode={state.permMode}
               ctxTokens={statusInfo.ctxTokens}
               compactThreshold={statusInfo.compactThreshold}
               memoryItems={statusInfo.memoryItems}
@@ -1050,6 +1104,7 @@ export function App({
               value={inputValue}
               cursor={input.cursor}
               width={chatWidth}
+              accent={state.yolo ? theme.superMode : theme.border.brand}
               hint={
                 state.busy
                   ? queueLen > 0
@@ -1061,6 +1116,42 @@ export function App({
           </box>
         )}
       </box>
+      {/* Every menu submenu floats as a single centered overlay over the whole
+          screen (opencode-style), not pinned to the bottom footer band. Secret
+          input wins precedence (it is the active prompt mid-flow), then the
+          pickers, the skills toggle and the cockpit board. */}
+      {hasOverlayModal ? (
+        <box
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: cols,
+            height: rows,
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
+        >
+          {secretInput ? (
+            <SecretInputModal req={secretInput} />
+          ) : state.pendingAsk ? (
+            <AskModal req={state.pendingAsk} width={Math.min(cols - 4, 76)} />
+          ) : state.pendingSkills ? (
+            <SkillsModal
+              agent={agent}
+              persistDisabledSkills={persistDisabledSkills}
+              onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
+              width={Math.min(cols - 4, 76)}
+            />
+          ) : state.pendingCockpit ? (
+            <Cockpit
+              model={state.pendingCockpit}
+              width={Math.min(cols - 4, 72)}
+              onClose={() => dispatch({ type: 'set-cockpit', model: null })}
+            />
+          ) : null}
+        </box>
+      ) : null}
     </box>
   );
 }

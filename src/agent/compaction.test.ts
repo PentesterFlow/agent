@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Message } from '../llm/types.js';
 import type { SessionMemory } from '../session/store.js';
 import {
+  COMPACTION_INPUT_CHAR_CEILING,
+  COMPACTION_INPUT_CHAR_LIMIT,
   MICROCOMPACT_PREFIX,
   boundedHistoryForCompaction,
+  compactionInputCharLimit,
   formatPinnedMemory,
   microcompactMessages,
 } from './compaction.js';
@@ -62,6 +65,40 @@ describe('boundedHistoryForCompaction', () => {
     expect(out.includes('X'.repeat(4000))).toBe(false);
     expect(out.includes('Y'.repeat(4000))).toBe(false);
     expect(out).toContain(MICROCOMPACT_PREFIX);
+  });
+
+  it('honors an explicit char limit, truncating the head and keeping the tail', () => {
+    const msgs: Message[] = [
+      { role: 'user', content: 'go' },
+      { role: 'assistant', content: `OLD-${'x'.repeat(2000)}` },
+      { role: 'assistant', content: 'NEW-tail-marker' },
+    ];
+    const out = boundedHistoryForCompaction(msgs, 300);
+    expect(out).toContain('NEW-tail-marker');
+    expect(out).toContain('Older conversation text was omitted');
+    expect(out).toContain('300 characters');
+    expect(out.includes('x'.repeat(2000))).toBe(false);
+  });
+});
+
+describe('compactionInputCharLimit', () => {
+  it('scales the input budget to the auto-compact token gate', () => {
+    // 16k-token default gate → 64k chars, well above the 22k floor.
+    expect(compactionInputCharLimit(16_000)).toBe(64_000);
+  });
+
+  it('never drops below the legacy floor for small-context sessions', () => {
+    expect(compactionInputCharLimit(1_000)).toBe(COMPACTION_INPUT_CHAR_LIMIT);
+  });
+
+  it('caps at the ceiling for very-large-context models', () => {
+    expect(compactionInputCharLimit(1_000_000)).toBe(COMPACTION_INPUT_CHAR_CEILING);
+  });
+
+  it('falls back to the floor when auto-compact is disabled', () => {
+    expect(compactionInputCharLimit(0)).toBe(COMPACTION_INPUT_CHAR_LIMIT);
+    expect(compactionInputCharLimit(-5)).toBe(COMPACTION_INPUT_CHAR_LIMIT);
+    expect(compactionInputCharLimit(Number.NaN)).toBe(COMPACTION_INPUT_CHAR_LIMIT);
   });
 });
 

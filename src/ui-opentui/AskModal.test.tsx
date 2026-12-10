@@ -76,15 +76,21 @@ describe('AskModal rendering', () => {
     expect(frame).toContain('Anthropic');
   });
 
-  it('renders badge and description text', async () => {
+  it('floats a single right-aligned tag, preferring description over badge', async () => {
+    // opencode grammar: one faint tag at the row's right edge, not both jammed
+    // next to the label. Description wins when both are present.
     const setup = await renderModal(
       <AskModal
         req={req([opt('Groq', { badge: 'fast', description: 'hosted, needs API key' })])}
       />,
     );
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('fast');
     expect(frame).toContain('hosted, needs API key');
+  });
+
+  it('falls back to the badge when there is no description', async () => {
+    const setup = await renderModal(<AskModal req={req([opt('Groq', { badge: 'custom' })])} />);
+    expect(setup.captureCharFrame()).toContain('custom');
   });
 
   it('renders a group header once per group', async () => {
@@ -98,8 +104,9 @@ describe('AskModal rendering', () => {
       />,
     );
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('LOCAL');
-    expect(frame).toContain('HOSTED');
+    // opencode preserves the given casing in section headings ("Ollama Local").
+    expect(frame).toContain('local');
+    expect(frame).toContain('hosted');
   });
 });
 
@@ -149,5 +156,65 @@ describe('AskModal key handling', () => {
     // this also proves firstSelectable() skips the leading disabled row.
     await pressAndFlush(setup, () => setup.mockInput.pressEnter());
     expect(request.resolve).toHaveBeenCalledWith('Anthropic');
+  });
+});
+
+describe('AskModal live filter (opencode-style)', () => {
+  const manyModels = [
+    'claude-opus-4-8',
+    'claude-sonnet-4',
+    'claude-haiku-4',
+    'gpt-4o',
+    'gpt-4o-mini',
+    'o3',
+    'gemini-2.5-pro',
+    'gemini-2.5-flash',
+    'qwen3-14b',
+    'llama-3.3-70b',
+    'deepseek-v3',
+  ];
+  const modelReq = () =>
+    req(
+      manyModels.map((m) => opt(m)),
+      { searchable: true },
+    );
+
+  it('shows the search box on a long/searchable list', async () => {
+    // opencode's searchable dialog opens with a "Search…" box, not a title.
+    const setup = await renderModal(<AskModal req={modelReq()} />);
+    expect(setup.captureCharFrame()).toContain('Search');
+  });
+
+  it('types to filter the list and resolves the match', async () => {
+    const request = modelReq();
+    const setup = await renderModal(<AskModal req={request} />);
+    for (const ch of 'sonnet') {
+      await pressAndFlush(setup, () => setup.mockInput.typeText(ch));
+    }
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain('claude-sonnet-4');
+    expect(frame).not.toContain('gpt-4o');
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    expect(request.resolve).toHaveBeenCalledWith('claude-sonnet-4');
+  });
+
+  it('Escape clears a non-empty filter before cancelling', async () => {
+    const request = modelReq();
+    const setup = await renderModal(<AskModal req={request} />);
+    for (const ch of 'gpt') {
+      await pressAndFlush(setup, () => setup.mockInput.typeText(ch));
+    }
+    await pressEscapeAndWait(setup);
+    expect(request.reject).not.toHaveBeenCalled();
+    expect(setup.captureCharFrame()).toContain('claude-opus-4-8');
+  });
+
+  it('keeps short lists non-searchable (digit jump still works)', async () => {
+    const request = req([opt('A'), opt('B'), opt('C')]);
+    const setup = await renderModal(<AskModal req={request} />);
+    expect(setup.captureCharFrame()).not.toContain('type to filter');
+    await pressAndFlush(setup, () => setup.mockInput.pressKey('2'));
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    expect(request.resolve).toHaveBeenCalledWith('B');
   });
 });

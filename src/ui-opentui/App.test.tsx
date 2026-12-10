@@ -181,14 +181,17 @@ describe('App (OpenTUI)', () => {
     const setup = await mountApp();
     await pressAndFlush(setup, () => setup.mockInput.typeText('@src/ui-opentui/App'));
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('FILES');
+    // opencode-style borderless list: the matched file name is surfaced
+    // directly (no bordered "FILES" header).
+    expect(frame).toContain('App.tsx');
   });
 
   it('shows the / command menu while typing a slash command', async () => {
     const setup = await mountApp();
     await pressAndFlush(setup, () => setup.mockInput.typeText('/clear'));
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('COMMANDS');
+    // Borderless command list: the command itself shows, not a "COMMANDS" card.
+    expect(frame).toContain('/clear');
   });
 
   it('opens the provider picker when selecting /provider from the slash menu', async () => {
@@ -197,7 +200,10 @@ describe('App (OpenTUI)', () => {
     await pressAndFlush(setup, () => setup.mockInput.pressArrow('down'));
     await pressAndFlush(setup, () => setup.mockInput.pressEnter());
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('Select an LLM provider for this session');
+    // The provider list is long, so it opens as an opencode search dialog:
+    // the title gives way to a "Search providers…" box with the options below.
+    expect(frame).toContain('Search providers');
+    expect(frame).toContain('Ollama');
   });
 
   it('surfaces a permission request published through bindPermPublisher as a modal', async () => {

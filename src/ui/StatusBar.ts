@@ -8,6 +8,9 @@ export interface StatusProps {
   apiReady: boolean;
   activeSkill: string | null;
   yolo: boolean;
+  /** Permission posture for the opencode-style mode chip. Optional so callers
+   *  (and tests) that don't set it simply render no chip. */
+  mode?: 'ask' | 'auto-safe' | 'yolo';
   ctxTokens: number;
   compactThreshold: number;
   memoryItems: number;
@@ -80,6 +83,8 @@ export function phaseLabel(phase: UiPhase): string {
       return 'Waiting for you';
     case 'skills':
       return 'Skills';
+    case 'cockpit':
+      return 'Cockpit';
     case 'idle':
       return 'Ready';
   }

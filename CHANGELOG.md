@@ -6,8 +6,58 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **opencode "new designs" menu grammar everywhere** — the command menu, the
+  `@` file menu, every interactive picker (`/provider`, `/model list`, agent
+  choices) and the `/skills` toggle list now share one opencode-faithful look:
+  borderless, full-width, flush-left; the selected row carried by an
+  edge-to-edge highlight with a `┃` focus bar; a `▪` marker on the durable
+  current value (e.g. the active model/provider — the `· current` label
+  convention maps to it automatically); faint category headings; and a single
+  faint `…` overflow row instead of a counted "N more" label. Permission,
+  secret-input and the first-run onboarding dialogs stay centered.
+- **opencode-style command menu** — the `/` command and `@` file menus are now
+  borderless, full-width lists flush to the left edge and anchored directly
+  above the composer (no bordered card, header, or caret), exactly like
+  opencode's command menu. The selected row is carried by a subtle full-width
+  highlight bar with its description brightened; descriptions stay column-
+  aligned. The first-run setup picker keeps its bordered card (new `inline` flag
+  on the shared `MenuFrame`/`MenuRow`).
+- **opencode-style TUI chrome** — the status bar now leads with a filled
+  posture **mode chip** (`ASK` / `AUTO` / `YOLO`, colored by how much the agent
+  may do unattended) followed by a persistent `model · target · ★findings`
+  segment line; the bordered composer tints its frame to the active posture
+  (amber under YOLO); and multi-line user prompts now carry a left `│` rail so a
+  prompt reads as one block, matching the existing tool/finding/error rails.
+  Single-column layout and the quiet-by-default status philosophy are kept.
+
 ### Added
 
+- **Interactive, filterable `/model` picker** — the model menu (and any picker
+  with more than a handful of options) is now live-searchable like opencode:
+  type to fuzzy-filter the list, with the query shown in the title row (`▌`
+  cursor), `↑↓` to move, Enter to select, and Esc to clear the filter before it
+  cancels. Short lists stay non-searchable and keep the 1-9 quick-jump. Opt in
+  or out explicitly with `Question.searchable`.
+- **`/cockpit` — security situational board** — an OpenCode-style overlay that
+  snapshots the engagement at a glance: current target & scope, confirmed
+  findings by severity, tested-surface coverage, and a short ranked list of
+  agentic next moves (set a target, triage & `/report`, run recon, cover
+  untested vuln classes, pin an unrestricted scope, review WAF-blocked probes).
+  The layout and heuristics are a pure, unit-tested core (`src/ui/cockpit.ts`);
+  the overlay (`src/ui-opentui/Cockpit.tsx`) is a thin renderer. Esc/q closes.
+- **Fourteen more OpenAI-compatible providers** — `huggingface` (Inference
+  Providers router), `siliconflow`, `nebius`, `novita`, `lambda`, `chutes`,
+  `zai` (Zhipu GLM), `sambanova`, `meta` (Llama API), `stepfun`, `gmi`
+  (GMI Cloud), `nanogpt`, `inception` (Mercury dLLMs), and `vercel` (AI Gateway)
+  join the provider catalog, selectable via `/provider` → "More providers…".
+  Each is a Bearer-auth preset with a base URL verified against the provider's
+  current docs and a curated model list (live `/models` still wins); keys read
+  from their standard env vars (`HF_TOKEN`, `SILICONFLOW_API_KEY`,
+  `NEBIUS_API_KEY`, `NOVITA_API_KEY`, `LAMBDA_API_KEY`, `CHUTES_API_KEY`,
+  `ZAI_API_KEY`, `SAMBANOVA_API_KEY`, `LLAMA_API_KEY`, `STEP_API_KEY`,
+  `GMI_API_KEY`, `NANOGPT_API_KEY`, `INCEPTION_API_KEY`, `AI_GATEWAY_API_KEY`).
 - **OpenTUI-only terminal UI** — full-width chat, app-owned scroll,
   click-to-expand tool output and subagent progress, calm status chrome.
   Ink path and left sidebar removed.

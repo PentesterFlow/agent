@@ -15,8 +15,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   },
   {
     name: '/model',
-    args: '<id|list|custom>',
-    description: 'switch model (any custom id OK), list catalog, or enter a custom id',
+    description: 'open the model list — filter, select, or enter a custom id',
   },
   {
     name: '/config',
@@ -45,6 +44,10 @@ export const SLASH_ITEMS: SlashItem[] = [
   },
   { name: '/burp', args: '[port]', description: 'start the local Burp/PentesterFlow listener' },
   { name: '/jobs', description: 'list background shell jobs (running / finished)' },
+  {
+    name: '/cockpit',
+    description: 'open the security cockpit: target, findings, coverage, next actions',
+  },
   { name: '/clear', description: 'clear the on-screen transcript only' },
   { name: '/reset', description: 'clear conversation + saved session' },
   {

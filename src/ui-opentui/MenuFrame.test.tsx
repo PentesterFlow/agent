@@ -24,52 +24,52 @@ async function renderFrame(node: Parameters<typeof testRender>[0]): Promise<stri
   return setup.captureCharFrame();
 }
 
-describe('SlashMenu', () => {
-  it('renders framed chrome with caret on the selected row', async () => {
-    const frame = await renderFrame(<SlashMenu items={items} selected={1} />);
-    expect(frame).toContain('COMMANDS');
+describe('SlashMenu (opencode inline style)', () => {
+  it('renders a borderless command list with names and descriptions', async () => {
+    const frame = await renderFrame(<SlashMenu items={items} selected={1} width={80} />);
     expect(frame).toContain('/help');
     expect(frame).toContain('/provider');
     expect(frame).toContain('pick backend');
-    expect(frame).toContain('›');
-    expect(frame).toMatch(/↑↓|Enter|Esc/);
+    // No bordered-card chrome and no caret — the highlight bar marks selection.
+    expect(frame).not.toContain('COMMANDS');
+    expect(frame).not.toContain('›');
   });
 
-  it('aligns secondary descriptions on a shared column', async () => {
-    const frame = await renderFrame(<SlashMenu items={items} selected={0} />);
-    // Descriptions should appear; padded primary column keeps them column-aligned.
+  it('aligns descriptions on a shared column', async () => {
+    const frame = await renderFrame(<SlashMenu items={items} selected={0} width={80} />);
     const lines = frame.split('\n').filter((l) => l.includes('/help') || l.includes('/model'));
     expect(lines.length).toBeGreaterThanOrEqual(2);
     const helpIdx = lines[0]?.indexOf('show keybindings') ?? -1;
     const modelIdx = lines.find((l) => l.includes('/model'))?.indexOf('switch model') ?? -1;
-    // Same column (or very close — trailing padding can absorb glyph width).
     if (helpIdx >= 0 && modelIdx >= 0) {
       expect(Math.abs(helpIdx - modelIdx)).toBeLessThanOrEqual(2);
     }
   });
 
   it('renders nothing for an empty list', async () => {
-    const frame = await renderFrame(<SlashMenu items={[]} selected={0} />);
+    const frame = await renderFrame(<SlashMenu items={[]} selected={0} width={80} />);
     expect(frame.trim()).toBe('');
   });
 });
 
-describe('MentionMenu', () => {
-  it('renders framed file picker with path subtitle', async () => {
+describe('MentionMenu (opencode inline style)', () => {
+  it('renders a borderless file list', async () => {
     const frame = await renderFrame(
       <MentionMenu
         cwd="src/ui"
         selected={0}
+        width={80}
         candidates={[
           { display: 'components/', insert: 'components/', isDir: true },
           { display: 'Banner.tsx', insert: 'Banner.tsx', isDir: false },
         ]}
       />,
     );
-    expect(frame).toContain('FILES');
-    expect(frame).toContain('@ src/ui');
     expect(frame).toContain('components/');
     expect(frame).toContain('Banner.tsx');
-    expect(frame).toContain('›');
+    // Selected row surfaces the path as a secondary; no bordered header/caret.
+    expect(frame).toContain('@ src/ui');
+    expect(frame).not.toContain('FILES');
+    expect(frame).not.toContain('›');
   });
 });

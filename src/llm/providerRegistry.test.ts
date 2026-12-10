@@ -44,6 +44,20 @@ describe('providerRegistry (OpenCode-aligned)', () => {
       'kilo',
       'llmgateway',
       'opencode',
+      'huggingface',
+      'siliconflow',
+      'nebius',
+      'novita',
+      'lambda',
+      'chutes',
+      'zai',
+      'sambanova',
+      'meta',
+      'stepfun',
+      'gmi',
+      'nanogpt',
+      'inception',
+      'vercel',
     ]) {
       expect(ids.has(need), `missing ${need}`).toBe(true);
     }

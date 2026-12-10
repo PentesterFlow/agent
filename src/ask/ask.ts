@@ -19,6 +19,12 @@ export interface Option {
    * never returned as a pick value.
    */
   disabled?: boolean;
+  /**
+   * Marks the durable current value (e.g. the active model/provider). Rendered
+   * with a `▪` marker so the picker shows where you already are, independent of
+   * the keyboard-focused row. Purely visual; never affects the returned value.
+   */
+  current?: boolean;
 }
 
 export interface Question {
@@ -31,6 +37,17 @@ export interface Question {
   options: Option[];
   /** Override the default footer keybinding hint. */
   footer?: string;
+  /**
+   * Force the opencode-style live filter on/off. When unset, the picker shows
+   * the filter automatically once it has more than a handful of selectable
+   * options (and hides it on short lists), matching opencode.
+   */
+  searchable?: boolean;
+  /**
+   * Placeholder shown in the search row of a searchable dialog while the filter
+   * is empty (opencode shows "Search models"). Defaults to "Search…".
+   */
+  searchPlaceholder?: string;
 }
 
 export interface AskPrompter {

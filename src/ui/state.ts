@@ -9,6 +9,7 @@ import { formatChildProgressDetail, formatChildProgressSummary } from '../tools/
 import { displayToolName, formatToolResult, primaryToolArg } from '../tools/toolDisplay.js';
 import type { BannerData } from './Banner.js';
 import type { AskRequest } from './askBridge.js';
+import type { CockpitModel } from './cockpit.js';
 import type { PermissionRequest } from './permBridge.js';
 import {
   buildToolResultView,
@@ -57,7 +58,8 @@ export type UiPhase =
   | 'answering'
   | 'waiting-approval'
   | 'waiting-user'
-  | 'skills';
+  | 'skills'
+  | 'cockpit';
 
 export type TranscriptFilter = 'all' | 'compact' | 'findings' | 'errors' | 'current';
 
@@ -77,7 +79,15 @@ export interface AppState {
    *  reads live registry state on every render, so we don't keep any
    *  snapshot in this slot — a boolean is enough. */
   pendingSkills: boolean;
+  /** When set, the /cockpit situational board is mounted. Holds a snapshot of
+   *  the board taken when it was opened (unlike the skills picker, which reads
+   *  live registry state every render). */
+  pendingCockpit: CockpitModel | null;
   yolo: boolean;
+  /** Current permission posture, surfaced as the opencode-style mode chip in
+   *  the status bar. `yolo` stays as the fast boolean the hot paths read; this
+   *  carries the finer ask/auto-safe distinction for display. */
+  permMode: 'ask' | 'auto-safe' | 'yolo';
   phase: UiPhase;
   transcriptFilter: TranscriptFilter;
   /** Display name of the tool currently executing, shown in the busy status
@@ -108,7 +118,9 @@ export function initialState(banner: string, bannerData: BannerData): AppState {
     pendingPerm: null,
     pendingAsk: null,
     pendingSkills: false,
+    pendingCockpit: null,
     yolo: false,
+    permMode: 'ask',
     phase: 'idle',
     transcriptFilter: 'all',
     runningTool: null,
@@ -127,10 +139,12 @@ export type Action =
   | { type: 'set-api-ready'; ready: boolean }
   | { type: 'set-active-skill'; name: string | null }
   | { type: 'set-yolo'; on: boolean }
+  | { type: 'set-perm-mode'; mode: 'ask' | 'auto-safe' | 'yolo' }
   | { type: 'set-compact-mode'; on: boolean }
   | { type: 'set-perm'; req: PermissionRequest | null }
   | { type: 'set-ask'; req: AskRequest | null }
   | { type: 'set-skills-picker'; open: boolean }
+  | { type: 'set-cockpit'; model: CockpitModel | null }
   | { type: 'cycle-transcript-filter' }
   | { type: 'expand-tool-output' }
   /** In-place expand/collapse for collapsible rows (click ↳ progress). */
@@ -185,7 +199,15 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'set-active-skill':
       return { ...state, activeSkill: action.name };
     case 'set-yolo':
-      return { ...state, yolo: action.on };
+      return {
+        ...state,
+        yolo: action.on,
+        // Keep the display mode in step when YOLO is toggled directly (e.g. the
+        // shortcut) without routing through set-perm-mode.
+        permMode: action.on ? 'yolo' : state.permMode === 'yolo' ? 'ask' : state.permMode,
+      };
+    case 'set-perm-mode':
+      return { ...state, permMode: action.mode, yolo: action.mode === 'yolo' };
     case 'set-compact-mode':
       return { ...state, compactMode: action.on };
     case 'set-perm':
@@ -202,6 +224,12 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case 'set-skills-picker':
       return { ...state, pendingSkills: action.open, phase: action.open ? 'skills' : 'idle' };
+    case 'set-cockpit':
+      return {
+        ...state,
+        pendingCockpit: action.model,
+        phase: action.model ? 'cockpit' : 'idle',
+      };
     case 'cycle-transcript-filter':
       return { ...state, transcriptFilter: nextTranscriptFilter(state.transcriptFilter) };
     case 'expand-tool-output': {

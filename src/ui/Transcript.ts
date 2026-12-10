@@ -20,7 +20,11 @@ export const ROLE_STYLES: Record<TranscriptEntry['kind'], { color: string; prefi
 
 const PLAIN_CONTINUATION = '  ';
 const ACCENT_CONTINUATION = '│ ';
+// Left-rail kinds: wrapped/continuation lines get a `│ ` gutter so a message
+// block reads as one unit (opencode-style). `user` is railed in the brand color
+// so a multi-line prompt stays visually attached to its `› ` opener.
 const ACCENT_KINDS = new Set<TranscriptEntry['kind']>([
+  'user',
   'tool-call',
   'tool-result',
   'finding',
