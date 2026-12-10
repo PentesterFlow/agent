@@ -15,8 +15,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   },
   {
     name: '/model',
-    args: '<id|list|custom>',
-    description: 'switch model (any custom id OK), list catalog, or enter a custom id',
+    description: 'open the model list — filter, select, or enter a custom id',
   },
   {
     name: '/config',

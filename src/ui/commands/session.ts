@@ -173,7 +173,7 @@ const TIPS: string[] = [
   'coverage(action="untested", candidates=[...], vuln_classes=[...]) returns the (endpoint, param, class) tuples you have NOT tested yet — drive the next pass off of it.',
   'read_payloads(skill="<name>") pulls curated wordlists from disk. Skills like ssti / jwt ship pre-canned payload files in their payloads/ directory.',
   "Disabled skills are hidden from the agent's system prompt entirely. Use /skills to flip a skill back on without restarting.",
-  '/model list opens an interactive backend model picker; /model <id> validates against the live catalog and suggests the closest match on typo.',
+  '/model opens the interactive model picker (type to filter, select, or enter a custom id); /model <id> still works as a direct shortcut and suggests the closest match on typo.',
   '/memory intel stats shows learned background scenarios count; /memory intel clear wipes them (project/personal/all). Intelligence is auto-pruned but grows to the cap on long engagements.',
 ];
 

@@ -51,19 +51,11 @@ export function handleProvider(ctx: SlashContext): void {
 export function handleModel(ctx: SlashContext): void {
   const { agent, rest, dispatch, readConfig, applyProvider, promptSecret } = ctx;
   const m = rest.join(' ').trim();
-  if (!m) {
-    const cur = readConfig();
-    dispatch({
-      type: 'append',
-      entry: {
-        kind: 'system',
-        text: `current model: ${cur.model || '(unset)'}\nusage: /model <id>  ·  /model list  ·  /model custom  ·  or run /provider for an interactive picker\ncustom ids are always allowed (fine-tunes, dated snapshots, proxy renames)`,
-      },
-    });
-    return;
-  }
   const cur = readConfig();
-  if (m.toLowerCase() === 'list' || m.toLowerCase() === 'ls') {
+  // Bare `/model` (and the explicit `list`/`ls`) open the interactive picker:
+  // browse the catalog, filter by typing, select, or pick "Enter custom model
+  // id…" to type a custom/fine-tune id. `/model <id>` stays as a direct shortcut.
+  if (!m || m.toLowerCase() === 'list' || m.toLowerCase() === 'ls') {
     void fetchAndPickModel(cur.backend, cur.baseURL, cur.apiKey, dispatch, applyProvider, {
       currentModel: cur.model || agent.client.model(),
       customModels: cur.customModels,
