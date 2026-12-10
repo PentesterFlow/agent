@@ -43,6 +43,11 @@ export interface Question {
    * options (and hides it on short lists), matching opencode.
    */
   searchable?: boolean;
+  /**
+   * Placeholder shown in the search row of a searchable dialog while the filter
+   * is empty (opencode shows "Search models"). Defaults to "Search…".
+   */
+  searchPlaceholder?: string;
 }
 
 export interface AskPrompter {

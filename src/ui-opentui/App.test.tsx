@@ -200,7 +200,10 @@ describe('App (OpenTUI)', () => {
     await pressAndFlush(setup, () => setup.mockInput.pressArrow('down'));
     await pressAndFlush(setup, () => setup.mockInput.pressEnter());
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('Select an LLM provider for this session');
+    // The provider list is long, so it opens as an opencode search dialog:
+    // the title gives way to a "Search providers…" box with the options below.
+    expect(frame).toContain('Search providers');
+    expect(frame).toContain('Ollama');
   });
 
   it('surfaces a permission request published through bindPermPublisher as a modal', async () => {

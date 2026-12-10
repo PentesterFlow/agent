@@ -226,7 +226,8 @@ function openProviderPicker(
       header: 'Provider',
       question: 'Select an LLM provider for this session',
       subtitle: `Active  ${activeName}  ·  ${activeModel}`,
-      footer: '↑↓ navigate · 1-9 jump · Enter select · Esc cancel',
+      searchPlaceholder: `Search providers · active ${activeName}`,
+      footer: '↑↓ navigate · type to filter · Enter select · Esc cancel',
       options: [
         // —— Local ————————————————————————————————————————————————
         {
@@ -914,15 +915,16 @@ async function fetchAndPickModel(
   }
   const req: AskRequest = {
     question: {
+      // opencode's model dialog is a search-first bordered card: the header and
+      // subtitle are elided in favour of the search box, so we keep them only as
+      // a fallback for non-searchable renderers.
       header: 'Model',
       question: `Select a model · ${backendLabel(backend)}`,
-      subtitle:
+      searchPlaceholder: `Search models · ${backendLabel(backend)}`,
+      footer:
         overflow > 0
-          ? `Showing ${shown.length} of ${merged.length} · type /model <id> for unlisted`
-          : merged.length === 0
-            ? 'No catalog models — enter a custom id'
-            : `${merged.length} available`,
-      footer: '↑↓ navigate · type to filter · Enter select · Esc cancel',
+          ? `↑↓ navigate · Enter select · ${merged.length} models · /model <id> for unlisted`
+          : '↑↓ navigate · type to filter · Enter select · Esc cancel',
       // Always interactive — the model list is long, so let the user type to
       // filter it (opencode-style), not just arrow through pages.
       searchable: true,

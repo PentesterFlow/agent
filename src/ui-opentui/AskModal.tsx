@@ -17,7 +17,7 @@ import type { Option } from '../ask/ask.js';
 import type { AskRequest } from '../ui/askBridge.js';
 import { theme } from '../ui/theme.js';
 
-const WINDOW = 7;
+const WINDOW = 10;
 
 function firstSelectable(options: Option[]): number {
   const i = options.findIndex((o) => !o.disabled);
@@ -54,11 +54,15 @@ function matchesFilter(o: Option, query: string): boolean {
 export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
   const { width: columns } = useTerminalDimensions();
   const allOptions = req.question.options;
-  // opencode-style submenu: a borderless, full-width list flush to the left
-  // edge (like the / command menu), not a centered card.
-  const w = Math.max(20, Math.min(columns, width ?? columns));
+  // opencode's list dialogs (model/theme/provider pickers) are a bordered,
+  // centered card — distinct from the borderless `/` command menu. The parent
+  // footer box centers us, so we just pick a comfortable panel width and the
+  // border + padding do the rest.
+  const panelW = Math.max(36, Math.min(width ?? columns, columns - 2, 72));
+  // Inner content width inside the rounded border (2) + horizontal padding (2).
+  const w = Math.max(20, panelW - 4);
   const compact = columns < 64;
-  const windowSize = compact ? 4 : WINDOW;
+  const windowSize = compact ? 6 : WINDOW;
 
   // Live filter — opencode shows it on long lists and hides it on short ones.
   const selectableCount = allOptions.filter((o) => !o.disabled).length;
@@ -153,7 +157,10 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
     (searchable
       ? '↑↓ navigate · type to filter · Enter select · Esc clear/cancel'
       : '↑↓ navigate · 1-9 jump · Enter select · Esc cancel');
+  const placeholder = req.question.searchPlaceholder ?? 'Search…';
 
+  // Show a group heading on the first row of each run of a shared group — and
+  // again at the top of the window so a scrolled view still reads in context.
   const showGroupAt = (globalIndex: number): string | undefined => {
     const o = view[globalIndex];
     if (!o?.group) return undefined;
@@ -165,42 +172,63 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
   };
 
   return (
-    <box style={{ flexDirection: 'column', width: w }}>
-      <box style={{ flexDirection: 'column', paddingX: 1 }}>
-        {req.question.header ? (
-          <box style={{ flexDirection: 'row' }}>
-            <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
-              {req.question.header.toUpperCase()}
-            </text>
-          </box>
-        ) : null}
-        <box style={{ flexDirection: 'row' }}>
-          <text fg={theme.text} attributes={TextAttributes.BOLD} truncate>
-            {req.question.question}
-          </text>
-          {searchable ? (
-            // opencode puts the filter in the title row: a white query + cursor,
-            // or a faint placeholder while empty.
+    <box
+      style={{
+        flexDirection: 'column',
+        width: panelW,
+        border: true,
+        borderStyle: 'rounded',
+        borderColor: theme.border.brand,
+        paddingX: 1,
+      }}
+    >
+      {/* Top row — opencode's model dialog is just a search box with an `esc`
+          hint. Non-searchable dialogs keep a header chip + title + subtitle. */}
+      {searchable ? (
+        <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
+          <box style={{ flexGrow: 1, minWidth: 0, flexDirection: 'row' }}>
             <text
               fg={filter ? theme.text : theme.muted}
               attributes={filter ? undefined : TextAttributes.DIM}
+              truncate
             >
-              {`   ${filter || 'type to filter'}`}
-              {filter ? theme.glyphs.cursor : ''}
+              {filter || placeholder}
             </text>
-          ) : null}
+            {filter ? <text fg={theme.focus}>{theme.glyphs.cursor}</text> : null}
+          </box>
+          <text fg={theme.muted} attributes={TextAttributes.DIM}>
+            esc
+          </text>
         </box>
-        {req.question.subtitle && !compact ? (
+      ) : (
+        <box style={{ flexDirection: 'column' }}>
+          {req.question.header ? (
+            <box style={{ flexDirection: 'row' }}>
+              <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
+                {req.question.header.toUpperCase()}
+              </text>
+            </box>
+          ) : null}
           <box style={{ flexDirection: 'row' }}>
-            <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
-              {req.question.subtitle}
+            <text fg={theme.text} attributes={TextAttributes.BOLD} truncate>
+              {req.question.question}
             </text>
           </box>
-        ) : null}
-      </box>
+          {req.question.subtitle && !compact ? (
+            <box style={{ flexDirection: 'row' }}>
+              <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
+                {req.question.subtitle}
+              </text>
+            </box>
+          ) : null}
+        </box>
+      )}
+
+      {/* A blank line between the search/title and the list, opencode-style. */}
+      <box style={{ height: 1 }} />
 
       {hiddenAbove > 0 ? (
-        <box style={{ flexDirection: 'row', paddingX: 1 }}>
+        <box style={{ flexDirection: 'row' }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             {`  ${theme.glyphs.overflow}`}
           </text>
@@ -212,6 +240,7 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           const gi = windowStart + vi;
           const selected = gi === effectiveIdx;
           const group = showGroupAt(gi);
+          const firstVisible = vi === 0;
           const barBg = selected ? theme.selection : undefined;
           // Treat the "… · current" label convention (used by the provider
           // picker) as the durable-current row, rendered with a `▪` marker and
@@ -224,22 +253,27 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           return (
             <box key={`${gi}:${o.label}`} style={{ flexDirection: 'column' }}>
               {group ? (
-                <box style={{ flexDirection: 'row', paddingX: 1 }}>
-                  <text fg={theme.brand} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
-                    {group.toUpperCase()}
-                  </text>
+                // Faint Title-Case section heading (opencode preserves the given
+                // casing: "Ollama Local", "OpenAI"), with a blank line before it
+                // unless it opens the window.
+                <box style={{ flexDirection: 'column' }}>
+                  {!firstVisible ? <box style={{ height: 1 }} /> : null}
+                  <box style={{ flexDirection: 'row' }}>
+                    <text fg={theme.muted} attributes={TextAttributes.DIM}>
+                      {group}
+                    </text>
+                  </box>
                 </box>
               ) : null}
               {o.disabled ? (
                 <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
                   <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
-                    {`     ${o.label}`}
+                    {`    ${o.label}`}
                   </text>
                 </box>
               ) : (
-                // Full-width inline row (opencode grammar): edge-to-edge
-                // highlight, a `┃` focus bar, and a `▪` marker on the current
-                // value — no caret.
+                // Full-width row: a colored left bar + edge-to-edge highlight on
+                // the selected row, and an orange `▪` marker on the current value.
                 <box
                   style={{
                     flexDirection: 'row',
@@ -248,8 +282,11 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
                     backgroundColor: barBg,
                   }}
                 >
-                  <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
-                    {`${selected ? theme.glyphs.selbar : ' '} ${isCurrent ? theme.glyphs.current : ' '} `}
+                  <text fg={theme.focus} bg={barBg}>
+                    {selected ? theme.glyphs.selbar : ' '}
+                  </text>
+                  <text fg={theme.superMode} bg={barBg}>
+                    {` ${isCurrent ? theme.glyphs.current : ' '} `}
                   </text>
                   <box style={{ flexGrow: 1, minWidth: 0, flexDirection: 'row' }}>
                     <text
@@ -261,16 +298,13 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
                       {displayLabel}
                     </text>
                   </box>
-                  {/* opencode floats a single faint tag to the right edge of the
-                      row, rather than jamming it next to the name. */}
                   {rightMeta && !compact ? (
                     <text
                       fg={selected ? theme.text : theme.muted}
                       bg={barBg}
                       attributes={selected ? undefined : TextAttributes.DIM}
                     >
-                      {rightMeta}
-                      {'  '}
+                      {rightMeta}{' '}
                     </text>
                   ) : null}
                 </box>
@@ -279,7 +313,7 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           );
         })}
         {view.length === 0 ? (
-          <box style={{ flexDirection: 'row', paddingX: 1, width: w, overflow: 'hidden' }}>
+          <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
             <text fg={theme.muted} attributes={TextAttributes.DIM}>
               {`  no matches for "${filter}"`}
             </text>
@@ -288,15 +322,17 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
       </box>
 
       {hiddenBelow > 0 ? (
-        <box style={{ flexDirection: 'row', paddingX: 1 }}>
+        <box style={{ flexDirection: 'row' }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             {`  ${theme.glyphs.overflow}`}
           </text>
         </box>
       ) : null}
 
-      <box style={{ flexDirection: 'row', paddingX: 1, marginTop: compact ? 0 : 1 }}>
-        <text fg={theme.muted} attributes={TextAttributes.DIM}>
+      <box style={{ height: 1 }} />
+
+      <box style={{ flexDirection: 'row', width: w, overflow: 'hidden' }}>
+        <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
           {compact ? '↑↓ navigate · Enter select · Esc cancel' : footer}
         </text>
       </box>

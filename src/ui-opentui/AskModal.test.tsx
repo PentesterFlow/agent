@@ -104,8 +104,9 @@ describe('AskModal rendering', () => {
       />,
     );
     const frame = setup.captureCharFrame();
-    expect(frame).toContain('LOCAL');
-    expect(frame).toContain('HOSTED');
+    // opencode preserves the given casing in section headings ("Ollama Local").
+    expect(frame).toContain('local');
+    expect(frame).toContain('hosted');
   });
 });
 
@@ -178,9 +179,10 @@ describe('AskModal live filter (opencode-style)', () => {
       { searchable: true },
     );
 
-  it('shows the filter affordance on a long/searchable list', async () => {
+  it('shows the search box on a long/searchable list', async () => {
+    // opencode's searchable dialog opens with a "Search…" box, not a title.
     const setup = await renderModal(<AskModal req={modelReq()} />);
-    expect(setup.captureCharFrame()).toContain('type to filter');
+    expect(setup.captureCharFrame()).toContain('Search');
   });
 
   it('types to filter the list and resolves the match', async () => {
