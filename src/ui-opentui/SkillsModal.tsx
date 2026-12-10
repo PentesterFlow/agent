@@ -36,7 +36,10 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
   const [busyName, setBusyName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { width: columns } = useTerminalDimensions();
-  const w = Math.max(20, Math.min(columns, width ?? columns));
+  // Bordered centered card (opencode dialog grammar), same sizing as AskModal:
+  // the border (2) + horizontal padding (2) sit outside the inner content width.
+  const panelW = Math.max(36, Math.min(width ?? columns, columns - 2, 72));
+  const w = Math.max(20, panelW - 4);
 
   const skills = agent.skills.list();
   const total = skills.length;
@@ -118,7 +121,16 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
 
   if (total === 0) {
     return (
-      <box style={{ flexDirection: 'column', width: w, paddingX: 1 }}>
+      <box
+        style={{
+          flexDirection: 'column',
+          width: panelW,
+          border: true,
+          borderStyle: 'rounded',
+          borderColor: theme.border.brand,
+          paddingX: 1,
+        }}
+      >
         <box style={{ flexDirection: 'row' }}>
           <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
             SKILLS
@@ -139,8 +151,17 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
   const enabledCount = skills.filter((s) => !agent.skills.isDisabled(s.name)).length;
 
   return (
-    <box style={{ flexDirection: 'column', width: w }}>
-      <box style={{ flexDirection: 'row', justifyContent: 'space-between', paddingX: 1, width: w }}>
+    <box
+      style={{
+        flexDirection: 'column',
+        width: panelW,
+        border: true,
+        borderStyle: 'rounded',
+        borderColor: theme.border.brand,
+        paddingX: 1,
+      }}
+    >
+      <box style={{ flexDirection: 'row', justifyContent: 'space-between', width: w }}>
         <text fg={theme.focus} attributes={TextAttributes.BOLD | TextAttributes.DIM}>
           SKILLS
         </text>
@@ -148,11 +169,11 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
           {enabledCount}/{total} enabled
         </text>
       </box>
-      <box style={{ flexDirection: 'row', paddingX: 1 }}>
+      <box style={{ flexDirection: 'row' }}>
         <text fg={theme.text}>Toggle skills available to the agent</text>
       </box>
       {win.hiddenAbove > 0 ? (
-        <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', marginTop: 1 }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             {theme.glyphs.overflow}
           </text>
@@ -166,9 +187,16 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
           const selected = i === safeIdx;
           const disabled = agent.skills.isDisabled(s.name);
           const busy = busyName === s.name || busyName === '*';
-          const stateLabel = busy ? '…    ' : disabled ? '[off]' : '[on] ';
+          const stateLabel = busy ? '…   ' : disabled ? '[off]' : '[on]';
           const stateColor = busy ? theme.warning : disabled ? theme.muted : theme.success;
           const barBg = selected ? theme.selection : undefined;
+          // Pre-slice to a single line (OpenTUI text wraps by default; sizing a
+          // flexGrow child is unreliable here). Layout per row:
+          //   "┃ " (2) + stateLabel + " " + name + "  " + description, clipped to w.
+          const namePlus = ` ${s.name}`;
+          const used = 2 + stateLabel.length + namePlus.length + 2;
+          const descBudget = Math.max(0, w - used);
+          const desc = fit(s.description, descBudget);
           // opencode row grammar: edge-to-edge highlight + `┃` focus bar; the
           // [on]/[off] state stands in for the `▪` current marker here.
           return (
@@ -176,7 +204,7 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
               key={s.name}
               style={{ flexDirection: 'row', width: w, overflow: 'hidden', backgroundColor: barBg }}
             >
-              <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
+              <text fg={theme.focus} bg={barBg}>
                 {selected ? `${theme.glyphs.selbar} ` : '  '}
               </text>
               <text fg={stateColor} bg={barBg}>
@@ -187,43 +215,45 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
                 bg={barBg}
                 attributes={selected ? TextAttributes.BOLD : undefined}
               >
-                {' '}
-                {s.name}
+                {namePlus}
               </text>
-              <text
-                fg={selected ? theme.text : theme.muted}
-                bg={barBg}
-                attributes={selected ? undefined : TextAttributes.DIM}
-                truncate
-              >
-                {' '}
-                — {truncate(s.description, 60)}
-              </text>
+              {desc ? (
+                <text
+                  fg={selected ? theme.text : theme.muted}
+                  bg={barBg}
+                  attributes={selected ? undefined : TextAttributes.DIM}
+                >
+                  {'  '}
+                  {desc}
+                </text>
+              ) : null}
             </box>
           );
         })}
       </box>
       {win.hiddenBelow > 0 ? (
-        <box style={{ flexDirection: 'row', paddingX: 1 }}>
+        <box style={{ flexDirection: 'row' }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
             {theme.glyphs.overflow}
           </text>
         </box>
       ) : null}
       {error ? (
-        <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
+        <box style={{ flexDirection: 'row', marginTop: 1 }}>
           <text fg={theme.error}>error: {error}</text>
         </box>
       ) : null}
-      <box style={{ flexDirection: 'row', paddingX: 1, marginTop: 1 }}>
-        <text fg={theme.muted} attributes={TextAttributes.DIM}>
-          ↑↓ select · Space/Enter toggle · a enable all · d disable all · Esc/q close
+      <box style={{ flexDirection: 'row', marginTop: 1, width: w, overflow: 'hidden' }}>
+        <text fg={theme.muted} attributes={TextAttributes.DIM} truncate>
+          ↑↓ select · Space toggle · a all on · d all off · Esc close
         </text>
       </box>
     </box>
   );
 }
 
-function truncate(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+/** Clip a string to n columns, adding an ellipsis when it was cut. */
+function fit(s: string, n: number): string {
+  if (n <= 0) return '';
+  return s.length > n ? `${s.slice(0, Math.max(0, n - 1))}…` : s;
 }

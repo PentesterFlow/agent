@@ -546,13 +546,16 @@ export function App({
   const inputLines = Math.max(1, inputValue.split('\n').length);
   const extraInputLines = Math.max(0, inputLines - 1);
   const hasPerm = Boolean(state.pendingPerm);
-  // pendingAsk (model/provider pickers) is NOT a footer modal: it floats as a
-  // centered overlay over the whole screen (see the absolute overlay below), so
-  // it must not reserve a bottom band or squeeze the chat pane.
-  const hasModal = Boolean(
-    secretInput || state.pendingPerm || state.pendingSkills || state.pendingCockpit,
+  // Every menu submenu — the model/provider pickers (pendingAsk), the API-key
+  // prompt (secretInput), the skills toggle (pendingSkills) and the cockpit
+  // board (pendingCockpit) — floats as a centered overlay over the whole screen
+  // (see the absolute overlay below), so none of them reserve a bottom band or
+  // squeeze the chat pane. Only the runtime permission prompt is a footer modal.
+  const hasOverlayModal = Boolean(
+    secretInput || state.pendingAsk || state.pendingSkills || state.pendingCockpit,
   );
-  const hasMenu = !hasModal && (mentionMatches.length > 0 || slashMatches.length > 0);
+  const hasMenu =
+    !hasPerm && !hasOverlayModal && (mentionMatches.length > 0 || slashMatches.length > 0);
   const permLayout = hasPerm
     ? computePermissionBudget({
         terminalRows: rows,
@@ -566,8 +569,10 @@ export function App({
   const footerCeiling = Math.max(0, rows - bannerHeight - CHAT_MIN_HEIGHT);
   const footerRaw = hasPerm
     ? (permLayout?.footerHeight ?? FOOTER_MODAL)
-    : hasModal
-      ? FOOTER_MODAL
+    : hasOverlayModal
+      ? // Suppress the composer (its branch renders null) but keep the chat from
+        // expanding under the floating overlay — a thin reserved strip is enough.
+        CHAT_MIN_HEIGHT
       : hasMenu
         ? FOOTER_WITH_MENU
         : FOOTER_IDLE + extraInputLines;
@@ -1036,37 +1041,27 @@ export function App({
           flexDirection: 'column',
           flexShrink: 0,
           flexGrow: 0,
-          height: hasModal || hasPerm ? footerReserved : undefined,
-          maxHeight: hasModal || hasPerm ? footerReserved : undefined,
+          height: hasPerm || hasOverlayModal ? footerReserved : undefined,
+          maxHeight: hasPerm || hasOverlayModal ? footerReserved : undefined,
           overflow: 'hidden',
           width: chatWidth,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        {secretInput ? (
-          <SecretInputModal req={secretInput} />
-        ) : state.pendingAsk ? // Rendered as a centered overlay (below), not in the footer band — but
-        // this branch still suppresses the composer so keys reach the picker.
-        null : state.pendingPerm ? (
+        {/* Overlay submenus (secret input / pickers / skills / cockpit) render as
+            a centered overlay below; their branches here render nothing so the
+            composer stays hidden and keys reach the overlay. Only the runtime
+            permission prompt is a footer modal. */}
+        {secretInput ||
+        state.pendingAsk ||
+        state.pendingSkills ||
+        state.pendingCockpit ? null : state.pendingPerm ? (
           <PermissionModal
             req={state.pendingPerm}
             maxWidth={chatWidth}
             maxDetailLines={permDetailLines}
             maxHeight={footerReserved}
-          />
-        ) : state.pendingSkills ? (
-          <SkillsModal
-            agent={agent}
-            persistDisabledSkills={persistDisabledSkills}
-            onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
-            width={chatWidth}
-          />
-        ) : state.pendingCockpit ? (
-          <Cockpit
-            model={state.pendingCockpit}
-            width={Math.min(72, chatWidth)}
-            onClose={() => dispatch({ type: 'set-cockpit', model: null })}
           />
         ) : (
           <box style={{ flexDirection: 'column' }}>
@@ -1121,9 +1116,11 @@ export function App({
           </box>
         )}
       </box>
-      {/* Model/provider pickers float as a centered overlay over the whole
-          screen (opencode-style), not pinned to the bottom footer band. */}
-      {state.pendingAsk ? (
+      {/* Every menu submenu floats as a single centered overlay over the whole
+          screen (opencode-style), not pinned to the bottom footer band. Secret
+          input wins precedence (it is the active prompt mid-flow), then the
+          pickers, the skills toggle and the cockpit board. */}
+      {hasOverlayModal ? (
         <box
           style={{
             position: 'absolute',
@@ -1135,7 +1132,24 @@ export function App({
             alignItems: 'center',
           }}
         >
-          <AskModal req={state.pendingAsk} width={Math.min(cols - 4, 76)} />
+          {secretInput ? (
+            <SecretInputModal req={secretInput} />
+          ) : state.pendingAsk ? (
+            <AskModal req={state.pendingAsk} width={Math.min(cols - 4, 76)} />
+          ) : state.pendingSkills ? (
+            <SkillsModal
+              agent={agent}
+              persistDisabledSkills={persistDisabledSkills}
+              onClose={() => dispatch({ type: 'set-skills-picker', open: false })}
+              width={Math.min(cols - 4, 76)}
+            />
+          ) : state.pendingCockpit ? (
+            <Cockpit
+              model={state.pendingCockpit}
+              width={Math.min(cols - 4, 72)}
+              onClose={() => dispatch({ type: 'set-cockpit', model: null })}
+            />
+          ) : null}
         </box>
       ) : null}
     </box>
