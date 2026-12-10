@@ -34,7 +34,7 @@ export function MentionMenu({ cwd, candidates, selected, width }: MentionMenuPro
             width={width}
             selected={isSelected}
             primary={c.display}
-            secondary={isSelected ? pathLabel : undefined}
+            rightMeta={isSelected ? pathLabel : undefined}
             icon={icon}
           />
         );

@@ -137,6 +137,7 @@ export function MenuRow({
   selected,
   primary,
   secondary,
+  rightMeta,
   icon,
   inline = false,
   width,
@@ -145,6 +146,11 @@ export function MenuRow({
   selected: boolean;
   primary: string;
   secondary?: string;
+  /** Inline only: a faint tag floated to the row's right edge, leaving the
+   *  primary free to use the full remaining width (truncating only if needed).
+   *  Use this instead of `secondary` when the primary is the content that
+   *  matters (e.g. a file path), not a short name with an aligned description. */
+  rightMeta?: string;
   icon?: string;
   inline?: boolean;
   width?: number;
@@ -189,15 +195,35 @@ export function MenuRow({
         <text fg={selected ? theme.focus : theme.muted} bg={barBg}>
           {lead}
         </text>
-        <text
-          fg={nameFg}
-          bg={barBg}
-          attributes={selected ? TextAttributes.BOLD : undefined}
-          truncate={!secondary}
-        >
-          {primaryCol}
-        </text>
-        {secondary ? (
+        {rightMeta ? (
+          // Primary takes the full remaining width (truncating only if needed);
+          // the tag floats to the right edge.
+          <box style={{ flexGrow: 1, minWidth: 0, flexDirection: 'row' }}>
+            <text
+              fg={nameFg}
+              bg={barBg}
+              attributes={selected ? TextAttributes.BOLD : undefined}
+              truncate
+            >
+              {primaryBody}
+            </text>
+          </box>
+        ) : (
+          <text
+            fg={nameFg}
+            bg={barBg}
+            attributes={selected ? TextAttributes.BOLD : undefined}
+            truncate={!secondary}
+          >
+            {primaryCol}
+          </text>
+        )}
+        {rightMeta ? (
+          <text fg={descFg} bg={barBg} attributes={selected ? undefined : TextAttributes.DIM}>
+            {rightMeta}
+            {'  '}
+          </text>
+        ) : secondary ? (
           <text
             fg={descFg}
             bg={barBg}
