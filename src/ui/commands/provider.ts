@@ -30,6 +30,9 @@ import type { SlashContext } from './context.js';
 
 /** Sentinel option label for free-form model id entry in the picker. */
 export const CUSTOM_MODEL_OPTION = '✦ Enter custom model id…';
+/** Sentinel labels for setting up a custom gateway from inside the model picker. */
+const SETUP_OPENAI_SCHEME_OPTION = '✦ Set up an OpenAI-scheme model…';
+const SETUP_ANTHROPIC_SCHEME_OPTION = '✦ Set up an Anthropic-scheme model…';
 const CUSTOM_OPENAI_SCHEME = 'Custom OpenAI scheme';
 const CUSTOM_ANTHROPIC_SCHEME = 'Custom Anthropic scheme';
 let modelLoadGeneration = 0;
@@ -50,6 +53,7 @@ export function handleModel(ctx: SlashContext): void {
       currentModel: cur.model || agent.client.model(),
       customModels: cur.customModels,
       promptSecret,
+      config: cur,
       successText: (picked) => `model set to ${picked}`,
     });
     return;
@@ -839,6 +843,9 @@ async function fetchAndPickModel(
     customModels?: string[];
     promptSecret?: (req: Omit<SecretInputRequest, 'resolve' | 'reject'>) => Promise<string>;
     successText?: (picked: string) => string;
+    /** Current config — enables the "set up an OpenAI/Anthropic-scheme model"
+     *  options (base URL + key + model wizard) from inside the picker. */
+    config?: ConfigView;
   },
 ): Promise<void> {
   const generation = ++modelLoadGeneration;
@@ -902,6 +909,22 @@ async function fetchAndPickModel(
       label: CUSTOM_MODEL_OPTION,
       description: 'enter any id · fine-tune · snapshot',
     },
+    // Set up a whole new gateway (base URL + key + model) without leaving the
+    // model menu. Needs a secret prompt and the current config.
+    ...(opts?.promptSecret && opts?.config
+      ? [
+          {
+            group: 'Custom',
+            label: SETUP_OPENAI_SCHEME_OPTION,
+            description: 'Bearer · /chat/completions',
+          },
+          {
+            group: 'Custom',
+            label: SETUP_ANTHROPIC_SCHEME_OPTION,
+            description: 'x-api-key · /messages',
+          },
+        ]
+      : []),
   ];
   if (shown.length === 0 && !opts?.promptSecret) {
     dispatch({
@@ -933,6 +956,13 @@ async function fetchAndPickModel(
     resolve: (picked) => {
       dispatch({ type: 'set-ask', req: null });
       const modelId = picked.replace(/\s*·\s*current\s*$/i, '').trim();
+      // Set up a new OpenAI/Anthropic-scheme gateway (base URL + key + model).
+      if (modelId === SETUP_OPENAI_SCHEME_OPTION || modelId === SETUP_ANTHROPIC_SCHEME_OPTION) {
+        if (!opts?.promptSecret || !opts?.config) return;
+        const scheme = modelId === SETUP_ANTHROPIC_SCHEME_OPTION ? 'anthropic' : 'openai';
+        void setupCustomScheme(scheme, dispatch, applyProvider, opts.promptSecret, opts.config);
+        return;
+      }
       if (modelId === CUSTOM_MODEL_OPTION || modelId.startsWith('✦')) {
         if (!opts?.promptSecret) {
           dispatch({
