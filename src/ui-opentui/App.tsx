@@ -546,12 +546,11 @@ export function App({
   const inputLines = Math.max(1, inputValue.split('\n').length);
   const extraInputLines = Math.max(0, inputLines - 1);
   const hasPerm = Boolean(state.pendingPerm);
+  // pendingAsk (model/provider pickers) is NOT a footer modal: it floats as a
+  // centered overlay over the whole screen (see the absolute overlay below), so
+  // it must not reserve a bottom band or squeeze the chat pane.
   const hasModal = Boolean(
-    secretInput ||
-      state.pendingPerm ||
-      state.pendingAsk ||
-      state.pendingSkills ||
-      state.pendingCockpit,
+    secretInput || state.pendingPerm || state.pendingSkills || state.pendingCockpit,
   );
   const hasMenu = !hasModal && (mentionMatches.length > 0 || slashMatches.length > 0);
   const permLayout = hasPerm
@@ -1047,9 +1046,9 @@ export function App({
       >
         {secretInput ? (
           <SecretInputModal req={secretInput} />
-        ) : state.pendingAsk ? (
-          <AskModal req={state.pendingAsk} width={chatWidth} />
-        ) : state.pendingPerm ? (
+        ) : state.pendingAsk ? // Rendered as a centered overlay (below), not in the footer band — but
+        // this branch still suppresses the composer so keys reach the picker.
+        null : state.pendingPerm ? (
           <PermissionModal
             req={state.pendingPerm}
             maxWidth={chatWidth}
@@ -1122,6 +1121,23 @@ export function App({
           </box>
         )}
       </box>
+      {/* Model/provider pickers float as a centered overlay over the whole
+          screen (opencode-style), not pinned to the bottom footer band. */}
+      {state.pendingAsk ? (
+        <box
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: cols,
+            height: rows,
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
+        >
+          <AskModal req={state.pendingAsk} width={Math.min(cols - 4, 76)} />
+        </box>
+      ) : null}
     </box>
   );
 }
