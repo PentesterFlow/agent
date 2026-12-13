@@ -3,6 +3,8 @@
 // chooses Ollama / LM Studio / openai-compat / Kimi / Groq / OpenRouter / DeepSeek / Gemini /
 // Anthropic.
 
+import { KIMI_CODE_BASE_URL, getKimiCodeAccessToken, kimiCommonHeaders } from '../auth/kimiCode.js';
+import { CLAUDE_CODE_MODELS } from './claudeCode.js';
 import type { Backend } from '../config/config.js';
 import {
   getOpenAISchemeProvider,
@@ -76,6 +78,10 @@ export async function listModels(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const b: Exclude<Backend, ''> = backend === '' ? 'ollama' : backend;
+  // Subscription backends have no key to send: Claude Code resolves aliases
+  // itself, Kimi Code authenticates with the stored OAuth token.
+  if (b === 'claude-code') return [...CLAUDE_CODE_MODELS];
+  if (b === 'kimi-code') return listKimiCodeModels(baseURL, signal);
   const base = baseURL || defaultBaseURL(b);
   if (!base) throw new Error(`${b} backend requires a base URL`);
 
@@ -212,4 +218,23 @@ function preferKnownModels(
     }
   }
   return out;
+}
+
+async function listKimiCodeModels(baseURL: string, signal?: AbortSignal): Promise<string[]> {
+  const fallback = ['kimi-for-coding'];
+  try {
+    const token = await getKimiCodeAccessToken();
+    const resp = await fetch(`${baseURL || KIMI_CODE_BASE_URL}/models`, {
+      headers: { ...kimiCommonHeaders(), Authorization: `Bearer ${token}` },
+      signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+    if (!resp.ok) return fallback;
+    const body = (await resp.json()) as { data?: Array<{ id?: unknown }> };
+    const ids = (body.data ?? [])
+      .map((m) => (typeof m.id === 'string' ? m.id : ''))
+      .filter((n) => n.length > 0);
+    return ids.length ? ids : fallback;
+  } catch {
+    return fallback;
+  }
 }

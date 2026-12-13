@@ -2,7 +2,16 @@
 // largest command group since every remote backend needs its own
 // "prompt for an API key, then fetch its model list" flow.
 
+import { spawn } from 'node:child_process';
+import {
+  getKimiCodeAccessToken,
+  kimiLoggedIn,
+  kimiLogout,
+  pollKimiDeviceLogin,
+  startKimiDeviceLogin,
+} from '../../auth/kimiCode.js';
 import type { Backend } from '../../config/config.js';
+import { ClaudeCodeClient } from '../../llm/claudeCode.js';
 import { listModels } from '../../llm/models.js';
 import {
   OPENAI_SCHEME_PROVIDERS,
@@ -35,6 +44,96 @@ const SETUP_OPENAI_SCHEME_OPTION = '✦ Set up an OpenAI-scheme model…';
 const SETUP_ANTHROPIC_SCHEME_OPTION = '✦ Set up an Anthropic-scheme model…';
 const CUSTOM_OPENAI_SCHEME = 'Custom OpenAI scheme';
 const CUSTOM_ANTHROPIC_SCHEME = 'Custom Anthropic scheme';
+const CLAUDE_CODE_LABEL = 'Claude Code (subscription)';
+const KIMI_CODE_LABEL = 'Kimi Code (subscription)';
+
+/** Best-effort: open a URL in the default browser. Never throws. */
+function openInBrowser(url: string): void {
+  try {
+    const [cmd, args]: [string, string[]] =
+      process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', url.replace(/&/g, '^&')]]
+        : process.platform === 'darwin'
+          ? ['open', [url]]
+          : ['xdg-open', [url]];
+    spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true })
+      .on('error', () => {})
+      .unref();
+  } catch {
+    // the URL is also printed in the transcript
+  }
+}
+
+/** Claude Pro/Max via the official `claude` CLI — login is owned by the CLI. */
+async function setupClaudeCode(
+  dispatch: React.Dispatch<Action>,
+  readConfig: () => ConfigView,
+  applyProvider: ApplyProvider,
+  promptSecret: (req: Omit<SecretInputRequest, 'resolve' | 'reject'>) => Promise<string>,
+): Promise<void> {
+  try {
+    await new ClaudeCodeClient('').ping(AbortSignal.timeout(20_000));
+  } catch (err) {
+    const missing = /ENOENT/.test(String(err));
+    dispatch({
+      type: 'append',
+      entry: {
+        kind: 'error',
+        text: missing
+          ? 'Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code), then run `claude auth login` in a terminal and pick this again.'
+          : 'Claude Code is not logged in. Run `claude auth login` in a terminal (sign in with your Claude subscription), then pick this again.',
+      },
+    });
+    return;
+  }
+  const cur = readConfig();
+  await fetchAndPickModel('claude-code', '', '', dispatch, applyProvider, {
+    currentModel: cur.backend === 'claude-code' ? cur.model : undefined,
+    customModels: cur.customModels,
+    promptSecret,
+    successText: (picked) => `provider set to Claude Code (subscription) · model ${picked}`,
+  });
+}
+
+/** Kimi Code membership via OAuth device flow (same flow kimi-cli uses). */
+async function setupKimiCode(
+  dispatch: React.Dispatch<Action>,
+  readConfig: () => ConfigView,
+  applyProvider: ApplyProvider,
+  promptSecret: (req: Omit<SecretInputRequest, 'resolve' | 'reject'>) => Promise<string>,
+): Promise<void> {
+  const say = (text: string, kind: 'system' | 'error' = 'system') =>
+    dispatch({ type: 'append', entry: { kind, text } });
+  if (kimiLoggedIn()) {
+    try {
+      await getKimiCodeAccessToken(); // refreshes; throws if the session is dead
+    } catch {
+      kimiLogout();
+    }
+  }
+  if (!kimiLoggedIn()) {
+    try {
+      const auth = await startKimiDeviceLogin();
+      const url = auth.verificationUriComplete || auth.verificationUri;
+      say(
+        `Kimi Code login — open ${url}${auth.userCode ? ` and confirm code ${auth.userCode}` : ''}. Waiting for approval…`,
+      );
+      openInBrowser(url);
+      await pollKimiDeviceLogin(auth);
+      say('Kimi Code: logged in.');
+    } catch (err) {
+      say(`Kimi Code login failed: ${redact((err as Error).message)}`, 'error');
+      return;
+    }
+  }
+  const cur = readConfig();
+  await fetchAndPickModel('kimi-code', '', '', dispatch, applyProvider, {
+    currentModel: cur.backend === 'kimi-code' ? cur.model : undefined,
+    customModels: cur.customModels,
+    promptSecret,
+    successText: (picked) => `provider set to Kimi Code (subscription) · model ${picked}`,
+  });
+}
 let modelLoadGeneration = 0;
 
 export function handleProvider(ctx: SlashContext): void {
@@ -171,6 +270,10 @@ function backendLabel(backend: Backend): string {
       return 'OpenAI-compatible';
     case 'kimi':
       return 'Kimi';
+    case 'kimi-code':
+      return 'Kimi Code';
+    case 'claude-code':
+      return 'Claude Code';
     case 'groq':
       return 'Groq';
     case 'openrouter':
@@ -260,6 +363,18 @@ function openProviderPicker(
           description: 'api.anthropic.com · Messages API',
         },
         {
+          group: 'Subscription',
+          label: withCurrent(CLAUDE_CODE_LABEL, cur.backend === 'claude-code'),
+          badge: 'Login',
+          description: 'Claude Pro/Max · via the official `claude` CLI login',
+        },
+        {
+          group: 'Subscription',
+          label: withCurrent(KIMI_CODE_LABEL, cur.backend === 'kimi-code'),
+          badge: 'Login',
+          description: 'Kimi Code membership · browser login, no API key',
+        },
+        {
           group: 'Hosted',
           label: withCurrent('Gemini', cur.backend === 'gemini'),
           badge: 'Cloud',
@@ -336,6 +451,14 @@ function openProviderPicker(
       // Custom schemes first (longer labels), then hosted names.
       if (name.startsWith(OPENCODE_MORE_LABEL) || name.startsWith('More providers')) {
         openOpenCodeProviderPicker(dispatch, readConfig, applyProvider, promptSecret);
+        return;
+      }
+      if (name.startsWith(CLAUDE_CODE_LABEL)) {
+        void setupClaudeCode(dispatch, readConfig, applyProvider, promptSecret);
+        return;
+      }
+      if (name.startsWith(KIMI_CODE_LABEL)) {
+        void setupKimiCode(dispatch, readConfig, applyProvider, promptSecret);
         return;
       }
       if (name.startsWith(CUSTOM_OPENAI_SCHEME)) {

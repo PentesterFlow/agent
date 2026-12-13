@@ -127,6 +127,10 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
   private readonly extraHeaders: Record<string, string>;
   private readonly temperature?: number;
   private readonly maxTokens?: number;
+  /** Optional async token source (OAuth subscriptions whose access tokens
+   *  rotate). When set it wins over the static apiKey on every request. */
+  private authProvider?: () => Promise<string>;
+  private liveKey = '';
 
   constructor(
     baseURL: string,
@@ -143,6 +147,17 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
     this.extraHeaders = extraHeaders;
     this.temperature = genOpts.temperature;
     this.maxTokens = genOpts.maxTokens;
+    this.liveKey = apiKey;
+  }
+
+  /** Use a refreshing bearer token (e.g. Kimi Code OAuth) instead of a static key. */
+  withAuthProvider(provider: () => Promise<string>): this {
+    this.authProvider = provider;
+    return this;
+  }
+
+  private async refreshAuth(): Promise<void> {
+    if (this.authProvider) this.liveKey = await this.authProvider();
   }
 
   static lmStudio(
@@ -173,8 +188,9 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
   }
 
   async ping(signal?: AbortSignal): Promise<void> {
-    const headers: Record<string, string> = {};
-    if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
+    await this.refreshAuth();
+    const headers: Record<string, string> = { ...this.extraHeaders };
+    if (this.liveKey) headers.Authorization = `Bearer ${this.liveKey}`;
     const resp = await fetch(`${this.baseURL}/models`, { method: 'GET', headers, signal });
     // Any non-2xx means disconnected — a dead proxy, bad key, or wrong path
     // (404) is just as "not ready" as a 5xx, and previously only 5xx failed
@@ -197,6 +213,7 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
 
   private async chatOnce(req: ChatRequest, signal?: AbortSignal): Promise<ChatResponse> {
     const body = this.encodeRequest(req, false);
+    await this.refreshAuth();
     const { signal: combinedSignal, dispose } = withTimeout(signal, CHAT_TIMEOUT_MS);
     try {
       let resp: Response;
@@ -433,6 +450,7 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
     signal?: AbortSignal,
   ): Promise<{ resp: Response; dispose: () => void }> {
     const body = this.encodeRequest(req, true);
+    await this.refreshAuth();
     const { signal: combinedSignal, dispose } = withTimeout(signal, CHAT_TIMEOUT_MS);
     try {
       let resp: Response;
@@ -460,7 +478,7 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
 
   private headers(): Record<string, string> {
     const h: Record<string, string> = { ...this.extraHeaders, 'Content-Type': 'application/json' };
-    if (this.apiKey) h.Authorization = `Bearer ${this.apiKey}`;
+    if (this.liveKey) h.Authorization = `Bearer ${this.liveKey}`;
     return h;
   }
 
