@@ -172,6 +172,9 @@ export const OPENAI_SCHEME_PROVIDERS: readonly ProviderDef[] = [
     envKeys: ['PERPLEXITY_API_KEY'],
     defaultModel: 'sonar-pro',
     models: ['sonar-pro', 'sonar', 'sonar-reasoning-pro', 'sonar-deep-research'],
+    headers: {
+      'X-Pplx-Integration': 'pentesterflow',
+    },
     description: 'remote — api.perplexity.ai',
   },
   {
