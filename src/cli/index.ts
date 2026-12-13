@@ -1194,6 +1194,10 @@ function providerLabel(b: string): string {
       return 'OpenAI-compatible';
     case 'kimi':
       return 'Kimi';
+    case 'kimi-code':
+      return 'Kimi Code';
+    case 'claude-code':
+      return 'Claude Code';
     case 'groq':
       return 'Groq';
     case 'openrouter':
@@ -1218,6 +1222,8 @@ function localityFor(b: string): string {
   return b === 'openai' ||
     b === 'openai-compat' ||
     b === 'kimi' ||
+    b === 'kimi-code' ||
+    b === 'claude-code' ||
     b === 'groq' ||
     b === 'openrouter' ||
     b === 'deepseek' ||
@@ -1242,6 +1248,10 @@ function defaultEndpoint(b: string): string {
       return 'https://api.openai.com/v1';
     case 'kimi':
       return KIMI_DEFAULT_BASE_URL;
+    case 'kimi-code':
+      return 'https://api.kimi.com/coding/v1';
+    case 'claude-code':
+      return '(claude CLI)';
     case 'groq':
       return GROQ_DEFAULT_BASE_URL;
     case 'openrouter':
@@ -1271,7 +1281,7 @@ function effectiveAutoCompactThreshold(cfg: config.Config): number {
   // size it to the model's real context window. An explicit setting (any
   // value other than the schema default) is always respected.
   if (
-    cfg.backend === 'kimi' &&
+    (cfg.backend === 'kimi' || cfg.backend === 'kimi-code') &&
     cfg.auto_compact_threshold === config.DEFAULT_AUTO_COMPACT_THRESHOLD
   ) {
     return kimiAutoCompactThreshold(cfg.model) ?? cfg.auto_compact_threshold;

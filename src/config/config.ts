@@ -29,6 +29,10 @@ const Backend = z.enum([
   'openai',
   'openai-compat',
   'kimi',
+  // Subscription logins (no API key): Kimi Code OAuth device flow, and the
+  // official Claude Code CLI as a Claude Pro/Max backend.
+  'kimi-code',
+  'claude-code',
   'groq',
   'openrouter',
   'deepseek',
@@ -78,6 +82,8 @@ export const BACKENDS: readonly Exclude<Backend, ''>[] = [
   'openai',
   'openai-compat',
   'kimi',
+  'kimi-code',
+  'claude-code',
   'groq',
   'openrouter',
   'deepseek',

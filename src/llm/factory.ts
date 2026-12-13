@@ -1,7 +1,9 @@
 // Build the right Client from the parsed Config.
 
 import type { Config } from '../config/config.js';
+import { getKimiCodeAccessToken, KIMI_CODE_BASE_URL, kimiCommonHeaders } from '../auth/kimiCode.js';
 import { AnthropicClient } from './anthropic.js';
+import { CLAUDE_CODE_DEFAULT_MODEL, ClaudeCodeClient } from './claudeCode.js';
 import type { Client } from './client.js';
 import { GeminiClient } from './gemini.js';
 import { OllamaClient } from './ollama.js';
@@ -92,6 +94,19 @@ export function newFromConfig(cfg: Config): Client {
         // response cap to keep it from narrating unbounded; user override wins.
         { temperature: cfg.temperature, maxTokens: cfg.max_tokens ?? KIMI_DEFAULT_MAX_TOKENS },
       );
+    case 'kimi-code':
+      // Subscription login: bearer token comes from the OAuth store and is
+      // refreshed per request, so no api_key is needed (or persisted).
+      return new OpenAIClient(
+        cfg.base_url || KIMI_CODE_BASE_URL,
+        '',
+        cfg.model || 'kimi-for-coding',
+        'kimi-code',
+        kimiCommonHeaders(),
+        { temperature: cfg.temperature, maxTokens: cfg.max_tokens ?? KIMI_DEFAULT_MAX_TOKENS },
+      ).withAuthProvider(getKimiCodeAccessToken);
+    case 'claude-code':
+      return new ClaudeCodeClient(cfg.model || CLAUDE_CODE_DEFAULT_MODEL);
     case 'groq':
       if (!cfg.api_key) {
         throw new Error('groq backend requires api_key or GROQ_API_KEY');
