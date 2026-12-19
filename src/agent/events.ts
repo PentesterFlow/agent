@@ -9,6 +9,12 @@ export interface AssistantDeltaEvent {
   type: 'assistant-delta';
   text: string;
 }
+/** Model reasoning text. Never part of the reply: the UI uses it only to show a
+ *  "Thinking" state, so thoughts don't get rendered as (or mixed into) the answer. */
+export interface ReasoningDeltaEvent {
+  type: 'reasoning-delta';
+  text: string;
+}
 export interface ToolCallEvent {
   type: 'tool-call';
   id: string;
@@ -87,6 +93,7 @@ export interface SubagentProgressEvent {
 export type AgentEvent =
   | AssistantTextEvent
   | AssistantDeltaEvent
+  | ReasoningDeltaEvent
   | ToolCallEvent
   | ToolResultEvent
   | ErrorEvent

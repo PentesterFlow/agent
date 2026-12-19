@@ -286,6 +286,22 @@ describe('OpenAIClient', () => {
     expect(out.message.content).toBe('');
   });
 
+  it('routes reasoning to its own callback so it never reaches the reply deltas', async () => {
+    const c = new OpenAIClient(baseURL, '', 'reasoning-stream');
+    const deltas: string[] = [];
+    const reasoning: string[] = [];
+    const out = await c.chatStream(
+      { model: 'reasoning-stream', messages: [{ role: 'user', content: 'go' }] },
+      (d) => deltas.push(d),
+      undefined,
+      undefined,
+      (r) => reasoning.push(r),
+    );
+    expect(reasoning.join('')).toBe('Let me think… checking the target.');
+    expect(deltas.join('')).toBe('The answer is 42.');
+    expect(out.message.content).toBe('The answer is 42.');
+  });
+
   it('streams reasoning_content as visible deltas but excludes it from the message', async () => {
     const c = new OpenAIClient(baseURL, '', 'reasoning-stream');
     const deltas: string[] = [];

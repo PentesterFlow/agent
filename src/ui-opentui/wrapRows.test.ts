@@ -65,10 +65,10 @@ describe('wrapRowToWidth', () => {
   });
 
   it('hang-indents continuation physical lines under the role prefix', () => {
-    // "⏺ " (2 cells) + body; wrap at 8 so body continues on next line.
+    // "● " (2 cells) + body; wrap at 8 so body continues on next line.
     const row = {
       key: 'tool',
-      spans: [{ text: '⏺ abcdefghij' }],
+      spans: [{ text: '● abcdefghij' }],
       baseColor: 'white',
       baseDim: false,
       hangIndent: 2,
@@ -76,7 +76,7 @@ describe('wrapRowToWidth', () => {
     const parts = wrapRowToWidth(row, 8);
     const texts = parts.map((p) => p.spans.map((s) => s.text).join(''));
     // First physical line fills 8 cells; next lines start with 2 spaces.
-    expect(texts[0]).toBe('⏺ abcdef');
+    expect(texts[0]).toBe('● abcdef');
     expect(texts[1]?.startsWith('  ')).toBe(true);
     expect(texts.join('').replace(/ /g, '')).toContain('abcdefghij'.replace(/ /g, ''));
   });

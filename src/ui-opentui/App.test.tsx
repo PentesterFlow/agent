@@ -230,3 +230,138 @@ describe('App (OpenTUI)', () => {
     expect(frame).toContain('PERMISSION');
   });
 });
+
+describe('App (OpenTUI) composer visibility', () => {
+  /** A run that stays in flight, so the app is `busy` while dialogs come and go. */
+  function holdRunOpen(): () => void {
+    let release = () => {};
+    runSpy.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    return () => release();
+  }
+
+  /** End the held run and let the busy spinner/timers stop before teardown, so they
+   *  can't leak into the next test file. */
+  async function settle(setup: TestRendererSetup, release: () => void): Promise<void> {
+    await act(async () => {
+      release();
+      await setup.renderOnce();
+    });
+    await new Promise((r) => setTimeout(r, 40));
+  }
+
+  const flush = async (setup: TestRendererSetup) => {
+    await new Promise((r) => setTimeout(r, 30));
+    await setup.renderOnce();
+  };
+
+  const hasComposer = (frame: string) => frame.includes('Ask anything') || frame.includes('❯');
+
+  it('shows the composer again after an ask_user dialog is answered mid-run', async () => {
+    const release = holdRunOpen();
+    let publishAsk: ((req: unknown) => void) | undefined;
+    const setup = await mountApp({
+      bindAskPublisher: (p) => {
+        publishAsk = p as (req: unknown) => void;
+      },
+    });
+    await pressAndFlush(setup, () => setup.mockInput.typeText('scan it'));
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    expect(hasComposer(setup.captureCharFrame())).toBe(true);
+
+    let picked = '';
+    await act(async () => {
+      publishAsk?.({
+        question: {
+          header: 'Scope',
+          question: 'Is this host in scope?',
+          options: [{ label: 'Yes' }, { label: 'No' }],
+        },
+        resolve: (l: string) => {
+          picked = l;
+        },
+        reject: () => {},
+      });
+      await setup.renderOnce();
+    });
+    await flush(setup);
+    expect(setup.captureCharFrame()).toContain('Is this host in scope?');
+
+    await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+    await act(async () => {
+      publishAsk?.(null);
+      await setup.renderOnce();
+    });
+    await flush(setup);
+    const after = setup.captureCharFrame();
+    expect(picked).toBe('Yes');
+    expect(after).not.toContain('Is this host in scope?');
+    expect(hasComposer(after)).toBe(true);
+    await settle(setup, release);
+  });
+
+  it.each([6, 8, 10, 12, 14])(
+    'keeps the whole composer on screen at %i rows while busy',
+    async (height) => {
+      const release = holdRunOpen();
+      const setup = await testRender(<App {...makeProps()} />, { width: 80, height });
+      cleanup = () => setup.renderer.destroy();
+      await pressAndFlush(setup, () => setup.mockInput.typeText('go'));
+      await pressAndFlush(setup, () => setup.mockInput.pressEnter());
+      await flush(setup);
+      const frame = setup.captureCharFrame();
+      // Status line AND the full prompt box (top border, text row, bottom border).
+      expect(frame).toContain('Thinking');
+      expect(frame).toMatch(/╭[─]+╮/);
+      expect(frame).toContain('Ask anything');
+      expect(frame).toMatch(/╰[─]+╯/);
+      await settle(setup, release);
+    },
+  );
+
+  it('hides the banner (not the composer) on a short terminal, and shows it when there is room', async () => {
+    const short = await testRender(<App {...makeProps()} />, { width: 80, height: 9 });
+    cleanup = () => short.renderer.destroy();
+    await short.renderOnce();
+    expect(short.captureCharFrame()).not.toContain('PentesterFlow');
+    short.renderer.destroy();
+    const tall = await testRender(<App {...makeProps()} />, { width: 80, height: 24 });
+    cleanup = () => tall.renderer.destroy();
+    await tall.renderOnce();
+    expect(tall.captureCharFrame()).toContain('PentesterFlow');
+  });
+
+  it('keeps the permission card and its command visible on a short terminal', async () => {
+    let publish: ((req: unknown) => void) | undefined;
+    const setup = await testRender(
+      <App
+        {...makeProps({
+          bindPermPublisher: (p) => {
+            publish = p as (req: unknown) => void;
+          },
+        })}
+      />,
+      { width: 80, height: 14 },
+    );
+    cleanup = () => setup.renderer.destroy();
+    await setup.renderOnce();
+    await act(async () => {
+      publish?.({
+        tool: 'shell',
+        summary: 'run curl',
+        detail: 'curl -s https://example.test',
+        resolve: () => {},
+        reject: () => {},
+      });
+      await setup.renderOnce();
+    });
+    await flush(setup);
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain('PERMISSION');
+    expect(frame).toContain('curl -s https://example.test');
+  });
+});

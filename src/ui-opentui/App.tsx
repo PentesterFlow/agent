@@ -80,6 +80,7 @@ import { SecretInputModal, type SecretInputRequest } from './SecretInputModal.js
 import { SkillsModal } from './SkillsModal.js';
 import { SlashMenu } from './SlashMenu.js';
 import { StatusBar } from './StatusBar.js';
+import { liveTerminalSize, sizeToApply } from './terminalSize.js';
 
 export type { AppProps, ApplyProvider, PersistDisabledSkills } from '../ui/appTypes.js';
 
@@ -97,6 +98,14 @@ const FOOTER_IDLE = 5;
 const FOOTER_WITH_MENU = 11;
 const FOOTER_MODAL = 22;
 const CHAT_MIN_HEIGHT = 3;
+/** Below this many rows the banner is hidden and the chat may shrink to 1 row. */
+const SHORT_TERMINAL_ROWS = 12;
+/** Below this the cancel-hint row under the prompt is dropped (status already shows it). */
+const HINT_MIN_ROWS = 8;
+/** How often the live terminal size is compared with the renderer's (no SIGWINCH on Windows). */
+const RESIZE_POLL_MS = 250;
+/** Below this an open permission card hides the banner so the command is readable. */
+const PERM_ROOMY_ROWS = 20;
 
 export function App({
   agent,
@@ -123,6 +132,19 @@ export function App({
 }: AppProps) {
   if (!onExit) throw new Error('OpenTUI App requires onExit from the CLI mount');
   const renderer = useRenderer();
+
+  // Windows never delivers SIGWINCH, so OpenTUI would keep the pre-resize layout
+  // (prompt box off-screen after the window shrinks). Poll the live size.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const next = sizeToApply(
+        { width: renderer.width, height: renderer.height },
+        liveTerminalSize(process.stdout),
+      );
+      if (next) renderer.resize(next.width, next.height);
+    }, RESIZE_POLL_MS);
+    return () => clearInterval(id);
+  }, [renderer]);
   const [state, dispatch] = useReducer(reducer, '', () => {
     const s = initialState('', bannerData);
     if (yoloInitial) s.yolo = true;
@@ -542,7 +564,19 @@ export function App({
   // terminal row; we pin an exact footer strip and clamp the command body.
   const chatWidth = Math.max(20, cols);
   // Mini PF monogram is 3 rows + margin; compact is one line.
-  const bannerHeight = state.compactMode ? 2 : 4;
+  // Short windows: the composer has priority over everything else. Below
+  // SHORT_TERMINAL_ROWS the banner is dropped and the transcript is allowed to
+  // shrink to one row, otherwise the fixed 3-row transcript minimum plus the
+  // banner squeezed the footer and the prompt box was clipped off the bottom
+  // (only the status line survived).
+  // An open permission card gets the same treatment on mid-height windows: it
+  // used to render with an EMPTY command box (no rows left for the detail), so
+  // the operator was asked to approve something they could not read.
+  const shortTerminal =
+    rows < SHORT_TERMINAL_ROWS || (Boolean(state.pendingPerm) && rows < PERM_ROOMY_ROWS);
+  const hideBanner = shortTerminal;
+  const bannerHeight = hideBanner ? 0 : state.compactMode ? 2 : 4;
+  const chatMinHeight = shortTerminal ? 1 : CHAT_MIN_HEIGHT;
   const inputLines = Math.max(1, inputValue.split('\n').length);
   const extraInputLines = Math.max(0, inputLines - 1);
   const hasPerm = Boolean(state.pendingPerm);
@@ -560,26 +594,26 @@ export function App({
     ? computePermissionBudget({
         terminalRows: rows,
         bannerHeight,
-        chatMinHeight: CHAT_MIN_HEIGHT,
+        chatMinHeight,
       })
     : null;
   const permDetailLines = permLayout?.maxDetailLines ?? 0;
   // Cap every footer variant so banner + chat min + footer never exceeds
   // the terminal (short windows used to over-allocate FOOTER_MODAL=14).
-  const footerCeiling = Math.max(0, rows - bannerHeight - CHAT_MIN_HEIGHT);
+  const footerCeiling = Math.max(0, rows - bannerHeight - chatMinHeight);
   const footerRaw = hasPerm
     ? (permLayout?.footerHeight ?? FOOTER_MODAL)
     : hasOverlayModal
       ? // Suppress the composer (its branch renders null) but keep the chat from
         // expanding under the floating overlay — a thin reserved strip is enough.
-        CHAT_MIN_HEIGHT
+        chatMinHeight
       : hasMenu
         ? FOOTER_WITH_MENU
         : FOOTER_IDLE + extraInputLines;
   const footerReserved = Math.min(footerRaw, footerCeiling);
   // Scroll region BELOW the banner. ChatPane outer height is forced to
   // (this + bannerHeight) so Chat + footer always fill exactly `rows`.
-  const chatPaneHeight = Math.max(CHAT_MIN_HEIGHT, rows - bannerHeight - footerReserved);
+  const chatPaneHeight = Math.max(chatMinHeight, rows - bannerHeight - footerReserved);
 
   // Stick-to-bottom + unseen-below cue. scrollOffset === 0 means follow;
   // new content while scrolled up sets unseenBelow until End / scroll home.
@@ -986,7 +1020,7 @@ export function App({
   // card under the last terminal row on short windows).
   const chatScrollHeight = hasPerm
     ? chatPaneHeight
-    : Math.max(CHAT_MIN_HEIGHT, chatPaneHeight - softWrapExtra);
+    : Math.max(chatMinHeight, chatPaneHeight - softWrapExtra);
 
   return (
     <box
@@ -1022,6 +1056,7 @@ export function App({
         width={chatWidth}
         height={chatScrollHeight}
         totalHeight={bannerHeight + chatScrollHeight}
+        hideBanner={hideBanner}
         scrollOffset={scrollOffset}
         onScrollBy={scrollBy}
         unseenBelow={unseenBelow}
@@ -1106,7 +1141,7 @@ export function App({
               width={chatWidth}
               accent={state.yolo ? theme.superMode : theme.border.brand}
               hint={
-                state.busy
+                state.busy && rows >= HINT_MIN_ROWS
                   ? queueLen > 0
                     ? `${queueLen} queued · Esc to cancel`
                     : 'Esc to cancel'

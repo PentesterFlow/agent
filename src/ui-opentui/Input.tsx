@@ -74,6 +74,62 @@ export function padEndCells(s: string, n: number): string {
   return s + ' '.repeat(n - s.length);
 }
 
+export interface PhysRow {
+  key: string;
+  prefix: string;
+  text: string;
+  /** Code-unit offset of the cursor inside `text`, or null when this row has no cursor. */
+  cursorAt: number | null;
+}
+
+/**
+ * Lay the draft out as physical rows. prefix on chunk 0 of line 0 = prompt;
+ * chunk 0 of later lines = hard-newline indent; later soft-wrap chunks = hang
+ * pad (spaces under the prompt). The cursor lands on EXACTLY ONE row: a cursor
+ * sitting on a wrap boundary belongs to the start of the next row (it is the
+ * next character's cell), and only a line's last row owns its end-of-line cell.
+ */
+export function layoutInputRows(
+  value: string,
+  cursor: number,
+  innerWidth: number,
+  promptText: string,
+): PhysRow[] {
+  const lines = value.split('\n');
+  const { line: cursorLine, col: cursorCol } = positionOf(value, cursor);
+  const hangPad = ' '.repeat(cellWidth(promptText));
+  // Content budget is always relative to the first-line prefix width so
+  // soft-wrapped rows of multi-line drafts stay the same content width.
+  const maxCols = Math.max(1, innerWidth - cellWidth(promptText));
+  const phys: PhysRow[] = [];
+  let lineStartOffset = 0;
+  lines.forEach((lineText, lineIdx) => {
+    const firstPrefix = lineIdx === 0 ? promptText : CONTINUATION_INDENT;
+    const chunks = wrapLine(lineText, maxCols);
+    const cursorOffset = cursor - lineStartOffset;
+    const isActive = lineIdx === cursorLine;
+    chunks.forEach((chunk, ci) => {
+      const last = ci === chunks.length - 1;
+      let cursorAt: number | null = null;
+      if (
+        isActive &&
+        cursorCol >= chunk.startCol &&
+        (cursorCol < chunk.endCol || (last && cursorCol <= chunk.endCol))
+      ) {
+        cursorAt = Math.max(0, Math.min(chunk.text.length, cursorOffset - chunk.start));
+      }
+      phys.push({
+        key: `L${lineIdx}-c${ci}`,
+        prefix: ci === 0 ? firstPrefix : hangPad,
+        text: chunk.text,
+        cursorAt,
+      });
+    });
+    lineStartOffset += lineText.length + 1;
+  });
+  return phys;
+}
+
 export function Input(props: InputProps) {
   const { width: columns } = useTerminalDimensions();
   const width = Math.max(20, props.width ?? columns);
@@ -87,7 +143,6 @@ export function Input(props: InputProps) {
   const showCursor = true;
   // Hang-indent width matches the first-line prompt so wrapped body text
   // starts in the same column as the first character after ❯.
-  const hangPad = ' '.repeat(cellWidth(promptText));
 
   if (isEmpty) {
     return (
@@ -116,42 +171,7 @@ export function Input(props: InputProps) {
     );
   }
 
-  const lines = props.value.split('\n');
-  const { line: cursorLine, col: cursorCol } = positionOf(props.value, props.cursor);
-
-  // Build physical display rows for every logical line.
-  // prefix on chunk 0 of line 0 = prompt; chunk 0 of later lines = hard-newline
-  // indent; subsequent soft-wrap chunks = hang pad (spaces under the prompt).
-  type PhysRow = {
-    key: string;
-    prefix: string;
-    text: string;
-    cursorAt: number | null;
-  };
-  const phys: PhysRow[] = [];
-  lines.forEach((lineText, lineIdx) => {
-    const firstPrefix = lineIdx === 0 ? promptText : CONTINUATION_INDENT;
-    // Content budget is always relative to the first-line prefix width so
-    // soft-wrapped rows of multi-line drafts stay the same content width.
-    const maxCols = Math.max(1, innerWidth - cellWidth(promptText));
-    const chunks = wrapLine(lineText, maxCols);
-    const lineStartOffset = lineIdx === 0 ? 0 : lines.slice(0, lineIdx).join('\n').length + 1;
-    const cursorOffset = props.cursor - lineStartOffset;
-    const isActive = lineIdx === cursorLine;
-    chunks.forEach((chunk, ci) => {
-      const prefix = ci === 0 ? firstPrefix : hangPad;
-      let cursorAt: number | null = null;
-      if (isActive && cursorCol >= chunk.startCol && cursorCol <= chunk.endCol) {
-        cursorAt = Math.max(0, Math.min(chunk.text.length, cursorOffset - chunk.start));
-      }
-      phys.push({
-        key: `L${lineIdx}-c${ci}`,
-        prefix,
-        text: chunk.text,
-        cursorAt,
-      });
-    });
-  });
+  const phys = layoutInputRows(props.value, props.cursor, innerWidth, promptText);
 
   return (
     <box style={{ flexDirection: 'column', width }}>
@@ -167,8 +187,10 @@ export function Input(props: InputProps) {
               );
             }
             const head = row.text.slice(0, row.cursorAt);
-            const underCursor = row.text.slice(row.cursorAt, row.cursorAt + 1);
-            const tail = row.text.slice(row.cursorAt + 1);
+            // A whole grapheme (emoji / combining sequence) sits under the cursor —
+            // slicing one UTF-16 unit would split it and paint tofu.
+            const underCursor = graphemes(row.text.slice(row.cursorAt))[0] ?? '';
+            const tail = row.text.slice(row.cursorAt + underCursor.length);
             return (
               <box key={row.key} style={{ flexDirection: 'row' }}>
                 <text fg={theme.brand}>{row.prefix}</text>

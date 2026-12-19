@@ -164,7 +164,7 @@ export class BackgroundTaskManager {
     const bytes = task.stdout.length + task.stderr.length;
     const exitPart = task.exitCode !== undefined ? `, exit ${task.exitCode}` : '';
     this.notify?.(
-      `ℹ background task ${task.id} (${task.label}) finished: ${task.status}${exitPart}, ${bytes} bytes output`,
+      `• background task ${task.id} (${task.label}) finished: ${task.status}${exitPart}, ${bytes} bytes output`,
     );
   }
 }

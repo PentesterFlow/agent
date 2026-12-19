@@ -41,6 +41,7 @@ export function Cockpit({ model, width = 66, onClose }: CockpitProps) {
         border: true,
         borderStyle: 'rounded',
         borderColor: theme.border.focus,
+        backgroundColor: theme.panel,
         flexDirection: 'column',
         alignSelf: 'center',
         width,

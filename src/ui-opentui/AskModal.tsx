@@ -15,6 +15,7 @@ import { useKeyboard, useTerminalDimensions } from '@opentui/react';
 import { useMemo, useState } from 'react';
 import type { Option } from '../ask/ask.js';
 import type { AskRequest } from '../ui/askBridge.js';
+import { cellWidth, sliceToCells } from '../ui/terminalWidth.js';
 import { theme } from '../ui/theme.js';
 
 const WINDOW = 10;
@@ -179,6 +180,7 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
         border: true,
         borderStyle: 'rounded',
         borderColor: theme.border.brand,
+        backgroundColor: theme.panel,
         paddingX: 1,
       }}
     >
@@ -249,7 +251,20 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
           const displayLabel = o.label.replace(/\s*·\s*current\s*$/i, '');
           // A single faint tag, floated to the row's right edge (opencode grammar):
           // prefer an explicit description, else the badge.
-          const rightMeta = o.description || o.badge;
+          const rawMeta = o.description || o.badge;
+          // Pre-fit label and tag to the row (cells, not UTF-16 units): left to
+          // themselves the tag takes its natural width, squeezes the label box,
+          // and the label wraps onto a second line. Tag yields first; the label
+          // is clipped only if it still cannot fit.
+          const rowInner = Math.max(8, w - 4);
+          const labelCells = cellWidth(displayLabel);
+          // Keep a clear 3-cell gutter after the name, and cap the tag so a long
+          // description can't crowd the row (it is clipped with an ellipsis instead).
+          const metaRoom = Math.min(rowInner - labelCells - 3, Math.floor(rowInner * 0.62));
+          const rightMeta =
+            rawMeta && !compact && metaRoom >= 8 ? sliceToCells(rawMeta, metaRoom, '…') : undefined;
+          const labelRoom = rightMeta ? rowInner - cellWidth(rightMeta) - 3 : rowInner;
+          const fittedLabel = sliceToCells(displayLabel, Math.max(1, labelRoom), '…');
           return (
             <box key={`${gi}:${o.label}`} style={{ flexDirection: 'column' }}>
               {group ? (
@@ -295,10 +310,10 @@ export function AskModal({ req, width }: { req: AskRequest; width?: number }) {
                       attributes={selected ? TextAttributes.BOLD : undefined}
                       truncate
                     >
-                      {displayLabel}
+                      {fittedLabel}
                     </text>
                   </box>
-                  {rightMeta && !compact ? (
+                  {rightMeta ? (
                     <text
                       fg={selected ? theme.text : theme.muted}
                       bg={barBg}

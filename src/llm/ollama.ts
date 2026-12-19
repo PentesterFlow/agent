@@ -198,6 +198,7 @@ export class OllamaClient implements Client, StreamingClient, Pinger {
     onDelta: (delta: string) => void,
     signal?: AbortSignal,
     onRetry?: (info: RetryInfo) => void,
+    onReasoning?: (delta: string) => void,
   ): Promise<ChatResponse> {
     // Retry only the connection setup (E7): a transient 429/5xx surfaces before
     // any delta is emitted, so re-opening can't double-emit tokens. Once the
@@ -243,7 +244,7 @@ export class OllamaClient implements Client, StreamingClient, Pinger {
         // stay reasoning-free so it doesn't re-enter the model's history.
         if (chunk.message?.thinking) {
           thinking += chunk.message.thinking;
-          onDelta(chunk.message.thinking);
+          (onReasoning ?? onDelta)(chunk.message.thinking);
         }
         if (chunk.message?.content) {
           content += chunk.message.content;

@@ -72,6 +72,7 @@ export function compactModelName(name: string): string {
 export function phaseLabel(phase: UiPhase): string {
   switch (phase) {
     case 'planning':
+    case 'thinking':
       return 'Thinking';
     case 'running-tool':
       return 'Running tool';

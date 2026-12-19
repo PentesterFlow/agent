@@ -3,7 +3,7 @@ import { testRender } from '@opentui/react/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BannerData } from '../ui/Banner.js';
 import type { TranscriptEntry } from '../ui/state.js';
-import { ChatPane } from './ChatPane.js';
+import { ChatPane, anchorDelta, clampDelta } from './ChatPane.js';
 
 const banner: BannerData = {
   provider: 'Ollama',
@@ -130,5 +130,27 @@ describe('hangIndentForPlain', () => {
 
   it('falls back to the role indent width', () => {
     expect(hangIndentForPlain('  hello', 2)).toBe(2);
+  });
+});
+
+describe('scroll offset helpers', () => {
+  it('anchors the view only while scrolled up', () => {
+    expect(anchorDelta(100, 104, 0)).toBe(0); // pinned to latest follows output
+    expect(anchorDelta(100, 104, 12)).toBe(4); // scrolled up: hold position
+    expect(anchorDelta(100, 97, 12)).toBe(-3); // content shrank
+  });
+
+  it('writes the Home sentinel back to the real maximum so scrolling down works', () => {
+    const stored = Number.MAX_SAFE_INTEGER;
+    const max = 250;
+    const afterClamp = stored + clampDelta(stored, max);
+    expect(afterClamp).toBe(max);
+    // One wheel-down step now actually moves the view.
+    expect(Math.max(0, afterClamp - 3)).toBe(247);
+  });
+
+  it('leaves in-range offsets alone and resets when content fits', () => {
+    expect(clampDelta(10, 250)).toBe(0);
+    expect(5 + clampDelta(5, 0)).toBe(0);
   });
 });

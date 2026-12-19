@@ -5,13 +5,15 @@ import { renderMarkdown } from './markdown.js';
 import type { TranscriptEntry } from './state.js';
 import { theme } from './theme.js';
 
-// Claude-Code-style bullets: ⏺ tool call, ⎿ result, › user.
+// Claude-Code-style bullets: ● tool call, ⎿ result, › user.
 export const ROLE_STYLES: Record<TranscriptEntry['kind'], { color: string; prefix: string }> = {
   user: { color: theme.brand, prefix: '› ' },
   assistant: { color: 'white', prefix: '  ' },
-  'tool-call': { color: theme.brand, prefix: '⏺ ' },
-  'tool-result': { color: 'gray', prefix: '  ' },
-  system: { color: 'gray', prefix: '  ' },
+  'tool-call': { color: theme.brand, prefix: `${theme.glyphs.bullet} ` },
+  // theme.muted (#A0A0A0), not the terminal's ANSI 'gray': many themes map that
+  // to ~#767676, which is unreadable on a near-black background.
+  'tool-result': { color: theme.muted, prefix: '  ' },
+  system: { color: theme.muted, prefix: '  ' },
   error: { color: 'red', prefix: '! ' },
   finding: { color: 'yellow', prefix: '★ ' },
   decision: { color: theme.muted, prefix: '  ' },

@@ -6,7 +6,7 @@
 //
 // Hang indent: when a row wraps, continuation physical lines are padded
 // with `hangIndent` spaces so prose/tool bodies stay column-aligned under
-// the role prefix (› / ⏺ / ⎿ / │), not flush-left under the glyph.
+// the role prefix (› / ● / ⎿ / │), not flush-left under the glyph.
 //
 // Measurement is character-count (not east-asian fullwidth / emoji width):
 // tool output and assistant prose are overwhelmingly ASCII.

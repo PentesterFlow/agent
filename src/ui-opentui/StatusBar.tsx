@@ -14,6 +14,7 @@ import {
   formatElapsed,
   phaseLabel,
 } from '../ui/StatusBar.js';
+import { cellWidth, sliceToCells } from '../ui/terminalWidth.js';
 import { theme } from '../ui/theme.js';
 
 export type { StatusProps } from '../ui/StatusBar.js';
@@ -94,7 +95,7 @@ function BusyLine(props: OpenTuiStatusProps) {
   const clock = props.elapsedSeconds ? ` ${formatElapsed(props.elapsedSeconds)}` : '';
   const budget = Math.max(12, (props.maxWidth ?? 200) - (props.yolo ? 6 : 0));
   let body = ` ${primary}${clock}`;
-  if (body.length > budget - 1) body = `${body.slice(0, Math.max(0, budget - 2))}…`;
+  body = sliceToCells(body, Math.max(1, budget - 1), '…');
   return (
     <box style={{ flexDirection: 'row' }}>
       <text fg={theme.brand}>{spin}</text>
@@ -189,7 +190,7 @@ function IdleLine(props: OpenTuiStatusProps) {
 
 export function fitSegments(segs: Seg[], budget: number): Seg[] {
   let kept = [...segs];
-  const totalLen = () => kept.reduce((n, s) => n + s.text.length, 0);
+  const totalLen = () => kept.reduce((n, s) => n + cellWidth(s.text), 0);
   while (totalLen() > budget) {
     let dropAt = -1;
     let dropPri = -1;
@@ -206,16 +207,9 @@ export function fitSegments(segs: Seg[], budget: number): Seg[] {
   if (totalLen() > budget && kept.length > 0) {
     const last = kept[kept.length - 1];
     if (last) {
-      const others = totalLen() - last.text.length;
+      const others = totalLen() - cellWidth(last.text);
       const room = Math.max(1, budget - others);
-      kept = [
-        ...kept.slice(0, -1),
-        {
-          ...last,
-          text:
-            last.text.length > room ? `${last.text.slice(0, Math.max(0, room - 1))}…` : last.text,
-        },
-      ];
+      kept = [...kept.slice(0, -1), { ...last, text: sliceToCells(last.text, room, '…') }];
     }
   }
   return kept;

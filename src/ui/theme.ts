@@ -25,6 +25,9 @@ export const theme = {
   /** Selected-row highlight bar (opencode-style menus): a subtle warm elevation
    *  over the terminal background, readable with bright text on top. */
   selection: '#3a3531' as const,
+  /** Opaque fill for floating dialogs so underlying chat text never bleeds
+   *  through the transparent cells inside a bordered box. */
+  panel: '#161616' as const,
   success: 'green' as const,
   warning: 'yellow' as const,
   error: 'red' as const,
@@ -58,6 +61,13 @@ export const theme = {
     file: '·',
     /** Tool call bullet (transcript). */
     tool: '◆',
+    /** Transcript bullet for tool calls. U+23FA (⏺) is an emoji-presentation
+     *  glyph: Windows Terminal paints it as a 2-cell color emoji while the layout
+     *  counts 1 cell, so it overlapped the text. ● is plain text, 1 cell. */
+    bullet: '●',
+    /** Warning mark. U+26A0 (⚠) is drawn as a 2-cell emoji by Windows Terminal while
+     *  the layout counts 1, swallowing the following space ("⚠PERMISSION"). */
+    warn: '▲',
     /** Tool result rail. */
     result: '⎿',
   },

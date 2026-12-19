@@ -296,6 +296,7 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
     onDelta: (delta: string) => void,
     signal?: AbortSignal,
     onRetry?: (info: RetryInfo) => void,
+    onReasoning?: (delta: string) => void,
   ): Promise<ChatResponse> {
     // Retry only the connection setup (E7): a transient 429/5xx surfaces before
     // any delta is emitted, so re-running openStream can't double-emit tokens.
@@ -358,7 +359,7 @@ export class OpenAIClient implements Client, StreamingClient, Pinger {
         // Stream reasoning as visible progress (drives the UI off "planning")
         // but never accumulate it into chunks — the returned message must stay
         // reasoning-free so it doesn't poison the next request.
-        if (delta.reasoning_content) onDelta(delta.reasoning_content);
+        if (delta.reasoning_content) (onReasoning ?? onDelta)(delta.reasoning_content);
         if (delta.content) {
           // Only re-scan the small held tail plus the new delta, never the full
           // accumulated content. A stop token can only complete within this

@@ -65,6 +65,7 @@ export function SecretInputModal({ req }: { req: SecretInputRequest }) {
         border: true,
         borderStyle: 'rounded',
         borderColor: theme.border.focus,
+        backgroundColor: theme.panel,
         flexDirection: 'column',
         alignSelf: 'center',
         width: Math.max(20, Math.min(columns - 2, 80)),

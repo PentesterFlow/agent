@@ -11,6 +11,7 @@ import type { BannerData } from './Banner.js';
 import type { AskRequest } from './askBridge.js';
 import type { CockpitModel } from './cockpit.js';
 import type { PermissionRequest } from './permBridge.js';
+import { theme } from './theme.js';
 import {
   buildToolResultView,
   shellResultExitStatus,
@@ -54,6 +55,7 @@ export interface TranscriptEntry {
 export type UiPhase =
   | 'idle'
   | 'planning'
+  | 'thinking'
   | 'running-tool'
   | 'answering'
   | 'waiting-approval'
@@ -382,8 +384,12 @@ const SHELL_BLOCK_COMMAND_THRESHOLD = 88;
  * spill across the transcript with awkward terminal wrapping.
  */
 function previewArgs(raw: string): string {
+  // Literal `\n`/`\t` sequences are JSON escapes only in RAW JSON text. Applied to
+  // an already-parsed value they destroy Windows paths: `...\sessions\tool-results`
+  // rendered as `...\sessions ool-results` (also `\new`, `\temp`, `\notes`).
+  const rawJSON = /^\s*[{[]/.test(raw);
   const oneLine = stripControlSequences(raw)
-    .replace(/\\[nrt]/g, ' ')
+    .replace(rawJSON ? /\\[nrt]/g : /(?!)/g, ' ')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -604,7 +610,7 @@ function argStr(args: Record<string, unknown>, key: string): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-/** Short display name for the ⏺ line (Grok-style Title Case). */
+/** Short display name for the ● line (Grok-style Title Case). */
 function compactToolLabel(name: string): string {
   const map: Record<string, string> = {
     shell: 'Shell',
@@ -766,7 +772,9 @@ function formatToolCallText(name: string, argsJSON: string): string {
   const { action, detail, detailPrefix } = compactToolParts(name, args, argsJSON);
   const head = action ? `${label} · ${action}` : label;
   if (detail) {
-    const prefix = detailPrefix ?? '│ ';
+    // The transcript's continuation rail already draws `│ ` for tool-call rows;
+    // adding another here produced a doubled `│ │` gutter.
+    const prefix = detailPrefix ?? '';
     return `${head}\n${prefix}${detail}`;
   }
   return head;
@@ -825,7 +833,7 @@ function toolResultPrefix(
 export function formatTodoTranscript(items: TodoItem[]): string {
   if (items.length === 0) return 'todo list cleared';
   const glyph = (s: TodoItem['status']): string =>
-    s === 'completed' ? '☑' : s === 'in_progress' ? '▶' : '☐';
+    s === 'completed' ? '✓' : s === 'in_progress' ? '▸' : '○';
   return items.map((i) => `${glyph(i.status)} ${i.text}`).join('\n');
 }
 
@@ -952,6 +960,12 @@ function applyAgentEvent(state: AppState, ev: AgentEvent): AppState {
     }
     case 'assistant-delta':
       return reducer(state, { type: 'append-delta', text: ev.text });
+    case 'reasoning-delta':
+      // Only the status changes; the thought text itself is never put in the
+      // transcript. Return the same state object once already 'thinking' so a
+      // long reasoning stream doesn't re-render per token.
+      if (!state.busy || state.phase === 'thinking' || state.phase === 'answering') return state;
+      return { ...state, phase: 'thinking' };
     case 'tool-call': {
       const safeArgsJSON = safeToolArgsJSON(ev.argsJSON);
       // confirm_finding gets a first-class, severity-colored finding card
@@ -978,8 +992,8 @@ function applyAgentEvent(state: AppState, ev: AgentEvent): AppState {
           {
             kind: 'tool-call',
             text: formatToolCallText(ev.name, safeArgsJSON),
-            // ROLE_STYLES already uses ⏺ for tool-call; keep explicit for clarity.
-            prefix: '⏺ ',
+            // ROLE_STYLES already uses the bullet for tool-call; keep explicit.
+            prefix: `${theme.glyphs.bullet} `,
             color: toolCallColor(ev.name),
           },
         ],

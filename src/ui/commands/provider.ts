@@ -44,8 +44,8 @@ const SETUP_OPENAI_SCHEME_OPTION = '✦ Set up an OpenAI-scheme model…';
 const SETUP_ANTHROPIC_SCHEME_OPTION = '✦ Set up an Anthropic-scheme model…';
 const CUSTOM_OPENAI_SCHEME = 'Custom OpenAI scheme';
 const CUSTOM_ANTHROPIC_SCHEME = 'Custom Anthropic scheme';
-const CLAUDE_CODE_LABEL = 'Claude Code (subscription)';
-const KIMI_CODE_LABEL = 'Kimi Code (subscription)';
+const CLAUDE_CODE_LABEL = 'Claude Code';
+const KIMI_CODE_LABEL = 'Kimi Code';
 
 /** Best-effort: open a URL in the default browser. Never throws. */
 function openInBrowser(url: string): void {
@@ -349,6 +349,19 @@ function openProviderPicker(
           badge: 'Local',
           description: 'localhost · OpenAI-compatible',
         },
+        // —— Subscription (login, no API key) ——————————————————
+        {
+          group: 'Subscription',
+          label: withCurrent(CLAUDE_CODE_LABEL, cur.backend === 'claude-code'),
+          badge: 'Login',
+          description: 'Pro/Max · official claude CLI login',
+        },
+        {
+          group: 'Subscription',
+          label: withCurrent(KIMI_CODE_LABEL, cur.backend === 'kimi-code'),
+          badge: 'Login',
+          description: 'membership · browser login',
+        },
         // —— Hosted ——————————————————————————————————————————————
         {
           group: 'Hosted',
@@ -361,18 +374,6 @@ function openProviderPicker(
           label: withCurrent('Claude', isOfficialClaude),
           badge: 'Cloud',
           description: 'api.anthropic.com · Messages API',
-        },
-        {
-          group: 'Subscription',
-          label: withCurrent(CLAUDE_CODE_LABEL, cur.backend === 'claude-code'),
-          badge: 'Login',
-          description: 'Claude Pro/Max · via the official `claude` CLI login',
-        },
-        {
-          group: 'Subscription',
-          label: withCurrent(KIMI_CODE_LABEL, cur.backend === 'kimi-code'),
-          badge: 'Login',
-          description: 'Kimi Code membership · browser login, no API key',
         },
         {
           group: 'Hosted',
