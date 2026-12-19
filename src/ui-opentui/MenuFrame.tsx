@@ -18,7 +18,7 @@
 import { TextAttributes } from '@opentui/core';
 import { useTerminalDimensions } from '@opentui/react';
 import type { ReactNode } from 'react';
-import { sliceToCells } from '../ui/terminalWidth.js';
+import { padEndToCells, sliceToCells } from '../ui/terminalWidth.js';
 import { theme } from '../ui/theme.js';
 
 export interface MenuFrameProps {
@@ -67,6 +67,7 @@ export function MenuFrame({
         border: true,
         borderStyle: 'rounded',
         borderColor: theme.border.focus,
+        backgroundColor: theme.panel,
         alignSelf: 'center',
         width: frameWidth,
         paddingX: 1,
@@ -165,10 +166,7 @@ export function MenuRow({
   const primaryBody = iconPart + primary;
   let primaryCol = primaryBody;
   if (secondary) {
-    primaryCol =
-      primaryBody.length > col
-        ? `${primaryBody.slice(0, col - 1)}…`
-        : primaryBody + ' '.repeat(col - primaryBody.length);
+    primaryCol = padEndToCells(sliceToCells(primaryBody, col, '…'), col);
   }
   const secondaryText = secondary
     ? `  ${sliceToCells(secondary, Math.max(1, w - col - 8), '…')}`

@@ -17,6 +17,7 @@ import { useState } from 'react';
 import type { Agent } from '../agent/agent.js';
 import type { PersistDisabledSkills } from '../ui/appTypes.js';
 import { computeMenuWindow } from '../ui/menuWindow.js';
+import { cellWidth, sliceToCells } from '../ui/terminalWidth.js';
 import { theme } from '../ui/theme.js';
 
 export interface SkillsModalProps {
@@ -128,6 +129,7 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
           border: true,
           borderStyle: 'rounded',
           borderColor: theme.border.brand,
+          backgroundColor: theme.panel,
           paddingX: 1,
         }}
       >
@@ -158,6 +160,7 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
         border: true,
         borderStyle: 'rounded',
         borderColor: theme.border.brand,
+        backgroundColor: theme.panel,
         paddingX: 1,
       }}
     >
@@ -194,7 +197,7 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
           // flexGrow child is unreliable here). Layout per row:
           //   "┃ " (2) + stateLabel + " " + name + "  " + description, clipped to w.
           const namePlus = ` ${s.name}`;
-          const used = 2 + stateLabel.length + namePlus.length + 2;
+          const used = 2 + cellWidth(stateLabel) + cellWidth(namePlus) + 2;
           const descBudget = Math.max(0, w - used);
           const desc = fit(s.description, descBudget);
           // opencode row grammar: edge-to-edge highlight + `┃` focus bar; the
@@ -255,5 +258,5 @@ export function SkillsModal({ agent, persistDisabledSkills, onClose, width }: Sk
 /** Clip a string to n columns, adding an ellipsis when it was cut. */
 function fit(s: string, n: number): string {
   if (n <= 0) return '';
-  return s.length > n ? `${s.slice(0, Math.max(0, n - 1))}…` : s;
+  return sliceToCells(s, n, '…');
 }

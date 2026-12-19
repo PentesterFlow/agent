@@ -752,6 +752,24 @@ export class Agent {
     if (this.store) await this.store.clear();
   }
 
+  /**
+   * The last few user/assistant messages, trimmed — what a resumed session shows
+   * as its recap when there is no compaction memory yet (memory only fills in
+   * after /compact, so a short chat would otherwise resume to a blank recap).
+   */
+  recentExchanges(max = 6, maxChars = 240): Array<{ role: 'user' | 'assistant'; text: string }> {
+    const out: Array<{ role: 'user' | 'assistant'; text: string }> = [];
+    for (const m of this.history) {
+      if ((m.role !== 'user' && m.role !== 'assistant') || !m.content?.trim()) continue;
+      const flat = m.content.replace(/\s+/g, ' ').trim();
+      out.push({
+        role: m.role,
+        text: flat.length > maxChars ? `${flat.slice(0, maxChars - 1)}…` : flat,
+      });
+    }
+    return out.slice(-max);
+  }
+
   hasSavedSession(): boolean {
     if (!this.store) return false;
     try {
@@ -978,7 +996,7 @@ export class Agent {
       emit({
         type: 'error',
         err: new Error(
-          `⚠ failed to save session — progress may be lost on restart: ${errMessage(err)}`,
+          `! failed to save session — progress may be lost on restart: ${errMessage(err)}`,
         ),
       }),
     );
@@ -1280,7 +1298,7 @@ export class Agent {
         emit({
           type: 'error',
           err: new Error(
-            `⚠ failed to save session — progress may be lost on restart: ${errMessage(err)}`,
+            `! failed to save session — progress may be lost on restart: ${errMessage(err)}`,
           ),
         }),
       );
@@ -1304,7 +1322,7 @@ export class Agent {
       emit({
         type: 'error',
         err: new Error(
-          `⚠ failed to save session — progress may be lost on restart: ${errMessage(err)}`,
+          `! failed to save session — progress may be lost on restart: ${errMessage(err)}`,
         ),
       }),
     );
@@ -1554,6 +1572,8 @@ export class Agent {
         },
         signal,
         onRetry,
+        // Reasoning gets its own event so it is never rendered as the reply.
+        (text) => emit({ type: 'reasoning-delta', text }),
       );
       const tail = filter.flush();
       if (tail) emit({ type: 'assistant-delta', text: tail });

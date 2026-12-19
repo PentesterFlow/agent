@@ -6,7 +6,7 @@ export function modelReliabilityWarning(backend: Backend, model: string): string
 
   const normalizedBackend = backend || 'ollama';
   if ((normalizedBackend === 'ollama' || normalizedBackend === 'lmstudio') && size < 14) {
-    return `⚠  model ${model}: ${formatBillions(size)} local models may not reliably emit executable tool calls. Recommended minimum: 14b locally, or 70b+ for hosted providers.`;
+    return `!  model ${model}: ${formatBillions(size)} local models may not reliably emit executable tool calls. Recommended minimum: 14b locally, or 70b+ for hosted providers.`;
   }
   // First-party frontier APIs (Claude, Gemini, Kimi, official OpenAI, DeepSeek
   // V4) ship agentic models that aren't sized like open-weight "Xb" labels —
@@ -48,7 +48,7 @@ export function modelReliabilityWarning(backend: Backend, model: string): string
       'opencode',
     ].includes(normalizedBackend);
   if (openWeightHosted && size < 70) {
-    return `⚠  model ${model}: if this is a hosted API, sub-70b models may be unreliable for agentic tool calls. Recommended hosted size: 70b+.`;
+    return `!  model ${model}: if this is a hosted API, sub-70b models may be unreliable for agentic tool calls. Recommended hosted size: 70b+.`;
   }
   return undefined;
 }

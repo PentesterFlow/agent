@@ -60,7 +60,7 @@ describe('state.reducer tool-call preview', () => {
     });
     const last = out.transcript.at(-1);
     expect(last?.text).toBe(['Shell · HTTP request', '$ curl -ksS https://example.com'].join('\n'));
-    expect(last?.prefix).toBe('⏺ ');
+    expect(last?.prefix).toBe('● ');
     expect(last?.text).not.toContain('{"command"');
   });
 
@@ -77,7 +77,7 @@ describe('state.reducer tool-call preview', () => {
     });
     const last = out.transcript.at(-1);
     expect(last?.text).toBe(['Bash · Create directory', '$ mkdir -p recon/gobus.net'].join('\n'));
-    expect(last?.prefix).toBe('⏺ ');
+    expect(last?.prefix).toBe('● ');
   });
 
   it('renders echo one-liners as Shell · Print text with truncated $ command', () => {
@@ -124,7 +124,7 @@ describe('state.reducer tool-call preview', () => {
         '$ curl -s "https://egyptianclothingbank.org/donor/login" -X POST',
       ].join('\n'),
     );
-    expect(last?.prefix).toBe('⏺ ');
+    expect(last?.prefix).toBe('● ');
   });
 
   it('renders long uncommented Bash commands as a titled command block', () => {
@@ -147,7 +147,7 @@ describe('state.reducer tool-call preview', () => {
         '$ curl -fsS --max-time 30 -H \'Accept: application/json\' "https://crt.sh/?q=%25.egyptianclothingbank.org&output=json" 2>/de…',
       ].join('\n'),
     );
-    expect(last?.prefix).toBe('⏺ ');
+    expect(last?.prefix).toBe('● ');
   });
 
   it('uses a descriptive comment instead of env assignment for shell titles', () => {
@@ -294,9 +294,9 @@ describe('state.reducer tool-call preview', () => {
       },
     });
     expect(scope.transcript.at(-1)?.text).toBe(
-      ['Scope · add', '│ testaspnet.vulnweb.com'].join('\n'),
+      ['Scope · add', 'testaspnet.vulnweb.com'].join('\n'),
     );
-    expect(scope.transcript.at(-1)?.prefix).toBe('⏺ ');
+    expect(scope.transcript.at(-1)?.prefix).toBe('● ');
 
     const http = reducer(seed(), {
       type: 'agent-event',
@@ -308,9 +308,7 @@ describe('state.reducer tool-call preview', () => {
         argsJSON: JSON.stringify({ method: 'GET', url: 'https://example.com/api' }),
       },
     });
-    expect(http.transcript.at(-1)?.text).toBe(
-      ['HTTP · GET', '│ https://example.com/api'].join('\n'),
-    );
+    expect(http.transcript.at(-1)?.text).toBe(['HTTP · GET', 'https://example.com/api'].join('\n'));
 
     const skill = reducer(seed(), {
       type: 'agent-event',
@@ -334,7 +332,7 @@ describe('state.reducer tool-call preview', () => {
         argsJSON: JSON.stringify({ path: 'src/cli/index.ts' }),
       },
     });
-    expect(read.transcript.at(-1)?.text).toBe(['Read · file', '│ src/cli/index.ts'].join('\n'));
+    expect(read.transcript.at(-1)?.text).toBe(['Read · file', 'src/cli/index.ts'].join('\n'));
   });
 
   it('renders the confirm_finding result as a quiet saved-path note', () => {
@@ -889,5 +887,64 @@ describe('formatCompactEvent', () => {
     expect(formatCompactEvent({ type: 'compact', summary: 'nothing to compact' })).toBe(
       'Nothing to compact',
     );
+  });
+});
+
+describe('state.reducer reasoning', () => {
+  const busy = () => ({ ...seed(), busy: true, phase: 'planning' as const });
+
+  it('switches the status to thinking without touching the transcript', () => {
+    const before = busy();
+    const out = reducer(before, {
+      type: 'agent-event',
+      event: { type: 'reasoning-delta', text: 'I need respond to user "hello"…' },
+    });
+    expect(out.phase).toBe('thinking');
+    expect(out.transcript).toBe(before.transcript);
+  });
+
+  it('keeps the same state object while the reasoning stream continues (no per-token re-render)', () => {
+    const first = reducer(busy(), {
+      type: 'agent-event',
+      event: { type: 'reasoning-delta', text: 'a' },
+    });
+    const second = reducer(first, {
+      type: 'agent-event',
+      event: { type: 'reasoning-delta', text: 'b' },
+    });
+    expect(second).toBe(first);
+  });
+
+  it('ignores late reasoning once the answer is streaming or when idle', () => {
+    const idle = reducer(seed(), {
+      type: 'agent-event',
+      event: { type: 'reasoning-delta', text: 'x' },
+    });
+    expect(idle.phase).toBe('idle');
+    const answering = { ...busy(), phase: 'answering' as const };
+    const out = reducer(answering, {
+      type: 'agent-event',
+      event: { type: 'reasoning-delta', text: 'x' },
+    });
+    expect(out.phase).toBe('answering');
+  });
+});
+
+describe('state.reducer tool-call path preview', () => {
+  it('keeps Windows path backslashes intact (\\tool-results must not become a tab)', () => {
+    const path = 'C:\\Users\\x\\.pentesterflow\\sessions\\tool-results\\new\\temp.txt';
+    const out = reducer(seed(), {
+      type: 'agent-event',
+      event: {
+        type: 'tool-call',
+        id: 'c1',
+        name: 'file_read',
+        args: { path },
+        argsJSON: JSON.stringify({ path }),
+      },
+    });
+    const text = out.transcript.at(-1)?.text ?? '';
+    expect(text).toContain(path);
+    expect(text).not.toContain('sessions ool-results');
   });
 });

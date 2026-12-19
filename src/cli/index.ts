@@ -91,6 +91,7 @@ import { BridgedAskPrompter } from '../ui/askBridge.js';
 import { BridgedPrompter } from '../ui/permBridge.js';
 import { UserProfileStore } from '../userProfile/store.js';
 import { VERSION, describe } from '../version/version.js';
+import { resumeCommand, resumeIDLeftByNpm } from './resumeHint.js';
 
 const GROQ_AUTO_COMPACT_THRESHOLD = 5500;
 
@@ -211,6 +212,11 @@ function parseFlags(argv: string[]): ParsedFlags {
         break;
       case '--list-tools':
         out.listTools = true;
+        break;
+      default:
+        // `npm run dev --resume <id>`: npm keeps --resume for itself and hands
+        // us only the bare id. Recover it so that natural spelling works.
+        if (!out.resumeID) out.resumeID = resumeIDLeftByNpm(a);
         break;
     }
   }
@@ -393,7 +399,7 @@ async function main(): Promise<number> {
         cfg = { ...cfg, backend: 'openai-compat' };
         await config.save(cfg).catch(() => undefined);
         process.stderr.write(
-          'ℹ base_url looks OpenAI-compatible only (/v1/models ok, /api/tags not) — switched backend to openai-compat.\n',
+          '• base_url looks OpenAI-compatible only (/v1/models ok, /api/tags not) — switched backend to openai-compat.\n',
         );
       }
     } catch {
@@ -457,7 +463,7 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
   const prompter = new YoloPrompter(bridgedPerm, flags.yolo);
   if (flags.yolo) {
     process.stderr.write(
-      '⚠  YOLO mode active: every tool call will auto-approve. Authorized engagements / lab targets only.\n',
+      '!  YOLO mode active: every tool call will auto-approve. Authorized engagements / lab targets only.\n',
     );
   }
 
@@ -850,7 +856,7 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
   if (resuming) {
     try {
       agent.resumeSaved();
-      resumeSummary = buildResumeSummary(sessionID, agent.formatMemory());
+      resumeSummary = buildResumeSummary(sessionID, agent.formatMemory(), agent.recentExchanges());
     } catch (err) {
       process.stderr.write(`resume: ${(err as Error).message}\n`);
       return 1;
@@ -963,7 +969,7 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
     const probeP = probeToolSupport(agent.client, signal).then((r) => {
       bannerHolder.publish?.({ toolSupport: r.toolSupport });
       if (r.toolSupport === 'no' && r.detail) {
-        process.stderr.write(`⚠  model ${agent.client.model()}: ${r.detail}\n`);
+        process.stderr.write(`!  model ${agent.client.model()}: ${r.detail}\n`);
       }
     });
     const ctxP =
@@ -1002,12 +1008,12 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
                 cfg.auto_compact_threshold !== config.DEFAULT_AUTO_COMPACT_THRESHOLD;
               if (safe < threshold) {
                 agent.setAutoCompactThreshold(safe);
-                const msg = `ℹ auto-compact threshold lowered to ${safe} tokens to fit ollama num_ctx ${info.numCtx} (source: ${info.source}); prevents silent context truncation.`;
+                const msg = `• auto-compact threshold lowered to ${safe} tokens to fit ollama num_ctx ${info.numCtx} (source: ${info.source}); prevents silent context truncation.`;
                 process.stderr.write(`${msg}\n`);
                 noticeHolder.publish?.(msg);
               } else if (safe > threshold && !userConfigured) {
                 agent.setAutoCompactThreshold(safe);
-                const msg = `ℹ auto-compact threshold raised to ${safe} tokens to use ollama num_ctx ${info.numCtx} (source: ${info.source}); default 16k was compacting this window early.`;
+                const msg = `• auto-compact threshold raised to ${safe} tokens to use ollama num_ctx ${info.numCtx} (source: ${info.source}); default 16k was compacting this window early.`;
                 process.stderr.write(`${msg}\n`);
                 noticeHolder.publish?.(msg);
               }
@@ -1016,7 +1022,7 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
               // and hallucination — is unavoidable until it's raised.
               if (info.numCtx < 4096) {
                 process.stderr.write(
-                  `⚠  ollama num_ctx is only ${info.numCtx} (source: ${info.source}). The system prompt + tools may not fit, so the model will lose context and hallucinate. Bump it: ollama show <m> --modelfile > m && echo "PARAMETER num_ctx 32768" >> m && ollama create <m>-32k -f m\n`,
+                  `!  ollama num_ctx is only ${info.numCtx} (source: ${info.source}). The system prompt + tools may not fit, so the model will lose context and hallucinate. Bump it: ollama show <m> --modelfile > m && echo "PARAMETER num_ctx 32768" >> m && ollama create <m>-32k -f m\n`,
                 );
               }
             }
@@ -1155,7 +1161,10 @@ Run with --help for setup flags, or use /provider in the TUI to reconfigure.
     await runOpenTuiApp(appProps);
   } finally {
     sessionDebug.write('session_exit');
-    process.stderr.write(`${buildExitResumeHint(sessionID)}\n`);
+    // Only offer a resume command when a session file will actually exist —
+    // sessions are saved after a completed turn, so quitting before chatting
+    // leaves nothing to resume and the hint would just fail.
+    if (agent.hasSavedSession()) process.stderr.write(`${buildExitResumeHint(sessionID)}\n`);
     // Trip the root abort signal before tearing down MCP sessions and the
     // ingest server. The TUI's own Ctrl-C path aborts the per-run signal
     // (runCtl) and then calls exit(), but never the root signal — so any
@@ -1194,6 +1203,10 @@ function providerLabel(b: string): string {
       return 'OpenAI-compatible';
     case 'kimi':
       return 'Kimi';
+    case 'kimi-code':
+      return 'Kimi Code';
+    case 'claude-code':
+      return 'Claude Code';
     case 'groq':
       return 'Groq';
     case 'openrouter':
@@ -1218,6 +1231,8 @@ function localityFor(b: string): string {
   return b === 'openai' ||
     b === 'openai-compat' ||
     b === 'kimi' ||
+    b === 'kimi-code' ||
+    b === 'claude-code' ||
     b === 'groq' ||
     b === 'openrouter' ||
     b === 'deepseek' ||
@@ -1242,6 +1257,10 @@ function defaultEndpoint(b: string): string {
       return 'https://api.openai.com/v1';
     case 'kimi':
       return KIMI_DEFAULT_BASE_URL;
+    case 'kimi-code':
+      return 'https://api.kimi.com/coding/v1';
+    case 'claude-code':
+      return '(claude CLI)';
     case 'groq':
       return GROQ_DEFAULT_BASE_URL;
     case 'openrouter':
@@ -1271,7 +1290,7 @@ function effectiveAutoCompactThreshold(cfg: config.Config): number {
   // size it to the model's real context window. An explicit setting (any
   // value other than the schema default) is always respected.
   if (
-    cfg.backend === 'kimi' &&
+    (cfg.backend === 'kimi' || cfg.backend === 'kimi-code') &&
     cfg.auto_compact_threshold === config.DEFAULT_AUTO_COMPACT_THRESHOLD
   ) {
     return kimiAutoCompactThreshold(cfg.model) ?? cfg.auto_compact_threshold;
@@ -1283,12 +1302,21 @@ function effectivePromptProfile(cfg: config.Config): PromptProfile {
   return cfg.backend === 'groq' || cfg.backend === 'gemini' ? 'compact' : 'full';
 }
 
-function buildResumeSummary(sessionID: string, memory: string): string {
-  return [`Resumed session ${sessionID}`, '', 'Previous session recap:', '', memory].join('\n');
+function buildResumeSummary(
+  sessionID: string,
+  memory: string,
+  recent: Array<{ role: 'user' | 'assistant'; text: string }> = [],
+): string {
+  const lines = [`Resumed session ${sessionID}`, '', 'Previous session recap:', '', memory];
+  if (recent.length > 0) {
+    lines.push('', 'Last messages:');
+    for (const r of recent) lines.push(`  ${r.role === 'user' ? '›' : '●'} ${r.text}`);
+  }
+  return lines.join('\n');
 }
 
 function buildExitResumeHint(sessionID: string): string {
-  return `Resume this session: pentesterflow --resume ${sessionID}`;
+  return `Resume this session: ${resumeCommand(sessionID)}`;
 }
 
 function prettyCwd(): string {

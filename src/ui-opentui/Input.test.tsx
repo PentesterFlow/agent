@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import { testRender } from '@opentui/react/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Input } from './Input.js';
+import { Input, layoutInputRows } from './Input.js';
 
 let cleanup: (() => void) | undefined;
 afterEach(() => {
@@ -103,5 +103,33 @@ import { softWrapLine } from './Input.js';
 describe('softWrapLine', () => {
   it('chunks text at maxCols', () => {
     expect(softWrapLine('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij']);
+  });
+});
+
+describe('layoutInputRows cursor placement', () => {
+  const cursors = (rows: ReturnType<typeof layoutInputRows>) =>
+    rows.filter((r) => r.cursorAt !== null);
+
+  it('paints exactly one cursor when it sits on a soft-wrap boundary', () => {
+    // innerWidth 16 - prompt 2 = 14 content cols per row.
+    const value = `${'a'.repeat(14)}${'b'.repeat(3)}`;
+    const rows = layoutInputRows(value, 14, 16, '❯ ');
+    expect(rows).toHaveLength(2);
+    expect(cursors(rows)).toHaveLength(1);
+    // The boundary cell is the first char of the next row, not past the end of row 0.
+    expect(rows[1]?.cursorAt).toBe(0);
+  });
+
+  it('puts the end-of-line cursor on the last row only', () => {
+    const rows = layoutInputRows('a'.repeat(14), 14, 16, '❯ ');
+    expect(cursors(rows)).toHaveLength(1);
+    expect(rows[rows.length - 1]?.cursorAt).toBe(14);
+  });
+
+  it('keeps one cursor per draft across every position of a wrapped multi-line value', () => {
+    const value = `${'x'.repeat(30)}\nsecond line ${'y'.repeat(20)}`;
+    for (let c = 0; c <= value.length; c += 1) {
+      expect(cursors(layoutInputRows(value, c, 16, '❯ '))).toHaveLength(1);
+    }
   });
 });

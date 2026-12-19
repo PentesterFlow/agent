@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Subscription logins (no API key)** — `/provider` has a new *Subscription* group.
+  *Claude Code (subscription)* runs the official `claude` CLI as a stateless text
+  backend, so a Claude Pro/Max login stays owned by the CLI (this app never
+  handles the OAuth tokens). *Kimi Code (subscription)* signs in with the
+  browser device-code flow, stores refreshable tokens in
+  `~/.pentesterflow/auth/kimi-code.json` (0600) and talks to
+  `api.kimi.com/coding/v1`.
+
 ### Changed
 
 - **opencode "new designs" menu grammar everywhere** — the command menu, the

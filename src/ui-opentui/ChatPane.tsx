@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/react */
 import { TextAttributes } from '@opentui/core';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   ROLE_STYLES,
   continuationIndent,
@@ -32,6 +32,8 @@ export interface ChatPaneProps {
   onScrollBy?: (delta: number) => void;
   /** True when new transcript content arrived while the user is scrolled up. */
   unseenBelow?: boolean;
+  /** Drop the banner entirely (short terminals: the composer needs the rows). */
+  hideBanner?: boolean;
   /** Click a collapsible row (↳ progress / truncated tool output) to expand. */
   onToggleExpand?: (entry: TranscriptEntry) => void;
 }
@@ -52,7 +54,7 @@ interface DisplayRow {
  * Hang-indent width so soft-wrapped lines stay column-aligned under the
  * content body:
  *   - code gutter rows (`  12│ body…`) hang under the body after `NN│ `
- *   - role-prefixed rows hang under the 2-cell glyph (`› `/`⏺ `/`│ `)
+ *   - role-prefixed rows hang under the 2-cell glyph (`› `/`● `/`│ `)
  */
 export function hangIndentForPlain(plain: string, roleIndentLen: number): number {
   // Match role indent + optional line-number gutter from renderFencedBlock.
@@ -74,7 +76,6 @@ function buildDisplayRows(
     const rows = streaming
       ? plainRowsForEntry(entry, compactMode)
       : rowsForEntry(entry, compactMode);
-    const dim = entry.collapsible === true && !entry.expanded;
     // Any collapsible entry is clickable (assistant prose, tool output, ↳ progress).
     const clickable = entry.collapsible === true && Boolean(entry.fullText);
     rows.forEach((row, ri) => {
@@ -87,7 +88,9 @@ function buildDisplayRows(
         key: `${keyPrefix}${ei}-${ri}`,
         spans: safeSpans,
         baseColor: entry.color ?? s.color,
-        baseDim: dim,
+        // Collapsed previews are told apart by color alone: stacking the DIM
+        // attribute on the already-muted color halved the contrast again.
+        baseDim: false,
         hangIndent: hangIndentForPlain(stripAnsi(rawText), indent.length),
         // Whole block is clickable so users can hit any line of a collapsed reply.
         sourceEntry: clickable ? entry : undefined,
@@ -95,6 +98,27 @@ function buildDisplayRows(
     });
   });
   return out;
+}
+
+/**
+ * Keep the text under the reader's eyes still while output grows: `offset` is
+ * counted in rows from the bottom, so appended rows would otherwise slide the
+ * viewport. Returns the delta to add to the offset (0 when pinned to latest).
+ */
+export function anchorDelta(prevRows: number, nextRows: number, offset: number): number {
+  if (offset <= 0) return 0;
+  return nextRows - prevRows;
+}
+
+/**
+ * Delta that brings a stored scroll offset back inside [0, maxOffset]. Home
+ * stores a huge sentinel and relies on the pane to clamp for display; without
+ * writing the clamped value back, wheel-down / PageDown would subtract from the
+ * sentinel and appear dead. Returns 0 when already in range.
+ */
+export function clampDelta(offset: number, maxOffset: number): number {
+  const limit = Math.max(0, maxOffset);
+  return offset > limit ? limit - offset : 0;
 }
 
 function spanAttributes(span: AnsiSpan, baseDim: boolean): number | undefined {
@@ -118,6 +142,7 @@ export function ChatPane({
   onScrollBy,
   unseenBelow = false,
   onToggleExpand,
+  hideBanner = false,
 }: ChatPaneProps) {
   const allRows = useMemo(() => {
     const committedRows = buildDisplayRows(committed, compactMode, false, 'c');
@@ -141,6 +166,20 @@ export function ChatPane({
   const visible = allRows.slice(start, end);
   const hiddenAbove = start;
 
+  // Anchor the viewport while scrolled up so streaming output doesn't slide the
+  // text being read, then write any clamping back so the offset never goes
+  // stale (Home sentinel, transcript shrinking after a collapse/clear).
+  const prevRowCount = useRef(allRows.length);
+  useEffect(() => {
+    const delta = anchorDelta(prevRowCount.current, allRows.length, scrollOffset);
+    prevRowCount.current = allRows.length;
+    if (delta !== 0 && onScrollBy) onScrollBy(delta);
+  }, [allRows.length, scrollOffset, onScrollBy]);
+  useEffect(() => {
+    const delta = clampDelta(scrollOffset, maxOffset);
+    if (delta !== 0 && onScrollBy) onScrollBy(delta);
+  }, [scrollOffset, maxOffset, onScrollBy]);
+
   return (
     <box
       style={{
@@ -153,14 +192,12 @@ export function ChatPane({
         width,
         overflow: 'hidden',
       }}
-      onMouseScroll={(e) => {
-        if (!onScrollBy || !e.scroll) return;
-        const step = Math.max(1, e.scroll.delta ?? 1) * 3;
-        if (e.scroll.direction === 'up') onScrollBy(step);
-        else if (e.scroll.direction === 'down') onScrollBy(-step);
-      }}
+      // No wheel handler here on purpose: OpenTUI bubbles mouse events to the
+      // parent, and App's root box already scrolls (and skips scrolling while a
+      // modal is open). A second handler here doubled every notch and ignored
+      // the modal guard.
     >
-      <Banner data={bannerData} width={width} compact={compactMode} />
+      {hideBanner ? null : <Banner data={bannerData} width={width} compact={compactMode} />}
       <box
         style={{
           flexDirection: 'column',

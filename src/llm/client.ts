@@ -36,6 +36,10 @@ export interface StreamingClient extends Client {
     onDelta: (delta: string) => void,
     signal?: AbortSignal,
     onRetry?: (info: RetryInfo) => void,
+    /** Model reasoning ("thinking") text. Kept off `onDelta` so thoughts are
+     *  never rendered as the reply. When omitted, backends fall back to
+     *  `onDelta` (the legacy behavior) so existing callers keep working. */
+    onReasoning?: (delta: string) => void,
   ): Promise<ChatResponse>;
 }
 

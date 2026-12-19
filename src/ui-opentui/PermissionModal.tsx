@@ -8,6 +8,7 @@ import { useKeyboard } from '@opentui/react';
 import { displayToolName } from '../tools/toolDisplay.js';
 import { isCommandTool } from '../ui/PermissionModal.js';
 import type { PermissionRequest } from '../ui/permBridge.js';
+import { chunkToCells, sliceToCells } from '../ui/terminalWidth.js';
 import { theme } from '../ui/theme.js';
 
 export { isCommandTool } from '../ui/PermissionModal.js';
@@ -117,6 +118,7 @@ export function PermissionModal({
         border: true,
         borderStyle: 'rounded',
         borderColor: shell ? theme.warning : theme.border.brand,
+        backgroundColor: theme.panel,
         flexDirection: 'column',
         alignSelf: 'stretch',
         width: boxWidth,
@@ -132,7 +134,7 @@ export function PermissionModal({
     >
       <box style={{ flexDirection: 'row' }}>
         <text fg={shell ? theme.warning : theme.brand} attributes={TextAttributes.BOLD}>
-          {shell ? '⚠ ' : ''}
+          {shell ? `${theme.glyphs.warn} ` : ''}
           PERMISSION
         </text>
         <text fg={theme.muted} attributes={TextAttributes.DIM}>
@@ -144,7 +146,7 @@ export function PermissionModal({
       {riskLine ? (
         <box style={{ flexDirection: 'row' }}>
           <text fg={theme.muted} attributes={TextAttributes.DIM}>
-            {riskLine.length > boxWidth - 4 ? `${riskLine.slice(0, boxWidth - 5)}…` : riskLine}
+            {sliceToCells(riskLine, boxWidth - 4, '…')}
           </text>
         </box>
       ) : null}
@@ -245,14 +247,15 @@ export function formatDetail(
   }
   const cols = Math.max(16, lineCols);
   const physical: string[] = [];
-  for (const hard of s.replace(/\r\n/g, '\n').split('\n')) {
+  for (const hard of s.replace(/\r\n/g, '\n').replace(/\t/g, '    ').split('\n')) {
     if (hard.length === 0) {
       physical.push('');
       continue;
     }
-    for (let i = 0; i < hard.length; i += cols) {
-      physical.push(hard.slice(i, i + cols));
-    }
+    // Wrap by terminal cells on grapheme boundaries: the operator reads this
+    // to decide whether to approve, so it must never show split characters or
+    // spill past the card on wide (CJK/emoji) input.
+    physical.push(...chunkToCells(hard, cols));
   }
 
   // maxLines is a hard ceiling on painted body rows (content + optional
@@ -272,7 +275,7 @@ export function formatDetail(
   // cue into the single content line (suffix "…") so we never paint 2 rows.
   if (limit === 1) {
     const head = physical[0] ?? '';
-    const clipped = head.length > cols - 1 ? head.slice(0, cols - 1) : head;
+    const clipped = sliceToCells(head, cols - 1);
     return { lines: [`${clipped}…`], elided: null };
   }
 

@@ -19,6 +19,8 @@ export const KIMI_MODELS = [
 // the compaction threshold off the real window instead of throttling the
 // model.
 export const KIMI_CONTEXT_WINDOWS: Record<string, number> = {
+  // Kimi Code membership endpoint (api.kimi.com/coding/v1): 256K window.
+  'kimi-for-coding': 262144,
   'kimi-k2.7-code': 262144,
   'kimi-k2.6': 262144,
   'kimi-k2.5': 262144,

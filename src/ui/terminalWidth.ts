@@ -28,6 +28,33 @@ export function sliceToCells(value: string, maxCells: number, suffix = ''): stri
   return out + suffix;
 }
 
+/** Split into rows of at most `cols` terminal cells without breaking a grapheme
+ *  (emoji, CJK, combining marks). A grapheme wider than `cols` gets its own row. */
+export function chunkToCells(value: string, cols: number): string[] {
+  const limit = Math.max(1, cols);
+  const out: string[] = [];
+  let row = '';
+  let rowWidth = 0;
+  for (const g of graphemes(value)) {
+    const w = cellWidth(g);
+    if (row && rowWidth + w > limit) {
+      out.push(row);
+      row = '';
+      rowWidth = 0;
+    }
+    row += g;
+    rowWidth += w;
+  }
+  if (row) out.push(row);
+  return out;
+}
+
+/** Right-pad with spaces to `cells` terminal cells (no-op when already wider). */
+export function padEndToCells(value: string, cells: number): string {
+  const w = cellWidth(value);
+  return w >= cells ? value : value + ' '.repeat(cells - w);
+}
+
 function isCombining(codePoint: number): boolean {
   return (
     (codePoint >= 0x300 && codePoint <= 0x36f) ||

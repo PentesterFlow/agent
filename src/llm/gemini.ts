@@ -190,6 +190,7 @@ export class GeminiClient implements Client, StreamingClient, Pinger {
     onDelta: (delta: string) => void,
     signal?: AbortSignal,
     onRetry?: (info: RetryInfo) => void,
+    onReasoning?: (delta: string) => void,
   ): Promise<ChatResponse> {
     // Retry only the connection setup (E7): a transient 429/5xx surfaces before
     // any delta is emitted, so re-running openStream can't double-emit tokens.
@@ -241,8 +242,11 @@ export class GeminiClient implements Client, StreamingClient, Pinger {
           // Stream both thought summaries and answer text as visible progress
           // (so the UI shows movement instead of a frozen spinner), but only
           // accumulate answer text into the returned message.
-          onDelta(part.text);
-          if (!part.thought) chunks.push(part.text);
+          if (part.thought) (onReasoning ?? onDelta)(part.text);
+          else {
+            onDelta(part.text);
+            chunks.push(part.text);
+          }
         }
       }
     } finally {
