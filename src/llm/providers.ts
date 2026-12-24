@@ -100,23 +100,22 @@ export const OPENAI_DEFAULT_MODEL = 'gpt-4.1';
 // Curated first-class OpenAI Chat Completions ids. Live GET /v1/models still
 // surfaces anything else; /model <id> accepts custom ids (fine-tunes, dated
 // snapshots, Azure/proxy renames).
+// Shut down per the OpenAI deprecations page — do not list them: o1-mini
+// (2025-10-27), chatgpt-4o-latest (2026-02-17), gpt-3.5-turbo, gpt-4-turbo,
+// gpt-4.1-nano, o1, o1-pro, o3-mini and o4-mini (2026-10-23), o3 and o3-pro
+// (2026-12-11). gpt-4.1, gpt-4.1-mini and the gpt-4o ids follow on 2027-01-14.
 export const OPENAI_MODELS = [
   'gpt-4.1',
   'gpt-4.1-mini',
-  'gpt-4.1-nano',
   'gpt-4o',
   'gpt-4o-mini',
   'gpt-4o-2024-11-20',
-  'chatgpt-4o-latest',
-  'o3',
-  'o3-mini',
-  'o3-pro',
-  'o4-mini',
-  'o1',
-  'o1-mini',
-  'o1-pro',
-  'gpt-4-turbo',
-  'gpt-3.5-turbo',
+  'gpt-6.2-sol',
+  'gpt-6.1-terra',
+  'gpt-6-luna',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
 ];
 export const OPENAI_RECOMMENDED_MODELS = OPENAI_MODELS;
 
@@ -254,11 +253,12 @@ export const GEMINI_BEST_FIT_MODELS = [
   'models/gemini-2.5-flash-lite',
 ];
 
+// gemini-2.0-flash and gemini-2.0-flash-lite were shut down on 2026-06-01
+// (Gemini API deprecations page) and now 404 — do not list them.
 export const GEMINI_CHEAP_MODELS = [
   'models/gemini-flash-lite-latest',
   'models/gemini-3.1-flash-lite-preview',
-  'models/gemini-2.0-flash',
-  'models/gemini-2.0-flash-lite',
+  'models/gemini-3.5-flash-lite',
   'models/gemma-4-26b-a4b-it',
   'models/gemma-3-27b-it',
   'models/gemma-3-12b-it',

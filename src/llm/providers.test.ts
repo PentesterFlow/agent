@@ -3,6 +3,7 @@ import {
   ANTHROPIC_DEFAULT_MODEL,
   ANTHROPIC_MODELS,
   DEEPSEEK_MODELS,
+  GEMINI_CHEAP_MODELS,
   GROQ_MODELS,
   KIMI_CONTEXT_WINDOWS,
   KIMI_DEFAULT_MODEL,
@@ -110,8 +111,16 @@ describe('catalog sanity', () => {
 
   it('OpenAI curated list includes current agentic defaults', () => {
     expect(OPENAI_MODELS).toContain('gpt-4.1');
-    expect(OPENAI_MODELS).toContain('o3');
-    expect(OPENAI_MODELS).toContain('o4-mini');
+    expect(OPENAI_MODELS).toContain('gpt-5.6-sol');
+    expect(OPENAI_MODELS).toContain('gpt-6.2-sol');
+  });
+
+  it('curated lists leave out models their vendors have shut down', () => {
+    for (const id of ['gpt-3.5-turbo', 'gpt-4-turbo', 'o1', 'o3', 'o3-mini', 'o4-mini']) {
+      expect(OPENAI_MODELS).not.toContain(id);
+    }
+    expect(GEMINI_CHEAP_MODELS).not.toContain('models/gemini-2.0-flash');
+    expect(GEMINI_CHEAP_MODELS).not.toContain('models/gemini-2.0-flash-lite');
   });
 
   it('Anthropic list includes Claude 5 + dated Haiku snapshot', () => {
